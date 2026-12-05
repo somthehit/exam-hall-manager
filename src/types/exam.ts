@@ -23,7 +23,10 @@ export interface Room {
 
 export interface Student {
   id: string;
+  /** Class / exam roll number (used for ordering and display) */
   rollNumber: string;
+  /** Board / exam symbol number — kept separate from the roll number */
+  symbolNumber?: string;
   name: string;
   className: string;
   section?: string;
@@ -39,6 +42,53 @@ export interface SeatAssignment {
 }
 
 export type ArrangementStrategy = 'interleaved' | 'sequential' | 'block_split';
+
+/** Field used to order students inside their class queue */
+export type StudentOrderField = 'roll' | 'name';
+
+export type RollOrderMode = 'ascending' | 'descending' | 'zigzag' | 'shuffled';
+
+export type SeparationMode =
+  | 'different_class_bench'
+  | 'different_class_and_section'
+  | 'different_subject_bench'
+  | 'one_per_bench_if_possible'
+  | 'none';
+
+export type RoomFillMode = 'pack_rooms' | 'balanced_rooms';
+
+export type SeatDirection = 'left_to_right' | 'right_to_left';
+
+/** How classes are spread across rooms */
+export type RoomMixMode = 'mixed_classes' | 'grouped_classes';
+
+export interface ArrangementRules {
+  strategy: ArrangementStrategy;
+  /** Sort students inside each class by roll number or alphabetically by name */
+  orderBy: StudentOrderField;
+  /** Direction used for the chosen order field */
+  rollOrder: RollOrderMode;
+  /** Anti-cheating separation rule applied on every bench */
+  separationMode: SeparationMode;
+  /** How students spread across rooms */
+  fillMode: RoomFillMode;
+  /** Direction used to fill the seats of each bench */
+  seatDirection: SeatDirection;
+  /** Every room gets a share of every class/section, or classes stay grouped */
+  roomMixMode: RoomMixMode;
+  /** Optional mapping of className -> blockName (e.g. { "Class 8": "Block B" }) */
+  blockClassPins: Record<string, string>;
+  /** Classes temporarily excluded from this exam session */
+  excludedClasses: string[];
+}
+
+/** Named, reusable set of arrangement rules created by the user */
+export interface RulePreset {
+  id: string;
+  name: string;
+  rules: ArrangementRules;
+  createdAt: string;
+}
 
 export interface ArrangementResult {
   assignments: SeatAssignment[];
@@ -57,5 +107,7 @@ export interface ExamState {
   students: Student[];
   assignments: SeatAssignment[];
   lastStrategy: ArrangementStrategy;
+  rules: ArrangementRules;
+  rulePresets: RulePreset[];
   lastArrangedAt: string | null;
 }

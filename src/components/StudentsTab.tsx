@@ -60,6 +60,7 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
   const [classFilter, setClassFilter] = useState('ALL');
 
   // Single add form
+  const [symbolNumber, setSymbolNumber] = useState('');
   const [rollNumber, setRollNumber] = useState('');
   const [name, setName] = useState('');
   const [className, setClassName] = useState('');
@@ -98,6 +99,7 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
       if (!q) return true;
       return (
         s.rollNumber.toLowerCase().includes(q) ||
+        (s.symbolNumber ?? '').toLowerCase().includes(q) ||
         s.name.toLowerCase().includes(q) ||
         s.className.toLowerCase().includes(q) ||
         (s.section ?? '').toLowerCase().includes(q)
@@ -107,6 +109,7 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
 
   const handleSingleAdd = (e: React.FormEvent) => {
     e.preventDefault();
+    const sym = symbolNumber.trim();
     const r = rollNumber.trim();
     const n = name.trim();
     const c = className.trim() || 'General';
@@ -125,12 +128,14 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
     const newStudent: Student = {
       id: `stu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       rollNumber: r,
+      ...(sym ? { symbolNumber: sym } : {}),
       name: n,
       className: c,
       ...(sec ? { section: sec } : {}),
     };
 
     onSaveStudents([...students, newStudent]);
+    setSymbolNumber('');
     setRollNumber('');
     setName('');
     toast.success(`Added ${n} (${r}).`);
@@ -170,7 +175,9 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
 
     const { students: parsed, skipped } = parsePastedStudents(pasteText);
     if (parsed.length === 0) {
-      toast.error('No valid student rows found. Format: RollNumber, Name, Class, Section');
+      toast.error(
+        'No valid student rows found. Use Symbol Number, Roll Number, Name, Class, Section.'
+      );
       return;
     }
 
@@ -213,14 +220,23 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSingleAdd} className="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+          <form onSubmit={handleSingleAdd} className="grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
+            <div className="space-y-1.5">
+              <Label htmlFor="stu-symbol">Symbol No.</Label>
+              <Input
+                id="stu-symbol"
+                value={symbolNumber}
+                onChange={(e) => setSymbolNumber(e.target.value)}
+                placeholder="e.g. 80001"
+              />
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="stu-roll">Roll Number *</Label>
               <Input
                 id="stu-roll"
                 value={rollNumber}
                 onChange={(e) => setRollNumber(e.target.value)}
-                placeholder="e.g. 10-021"
+                placeholder="e.g. 801"
               />
             </div>
             <div className="sm:col-span-2 space-y-1.5">
@@ -269,7 +285,7 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
               Student Roster ({students.length})
             </CardTitle>
             <CardDescription>
-              Search by roll number, name, or class. Duplicate roll numbers are highlighted.
+              Search by roll number, symbol number, name, or class. Duplicate roll numbers are highlighted.
             </CardDescription>
           </div>
 
@@ -312,10 +328,15 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
                 <DialogHeader>
                   <DialogTitle>Bulk Paste Students from Excel or CSV</DialogTitle>
                   <DialogDescription>
-                    Copy rows from Excel/Google Sheets or paste CSV lines in the order:{' '}
-                    <code className="text-xs bg-muted px-1 py-0.5 rounded">
-                      Roll Number, Student Name, Class/Grade, Section (optional)
+                    Copy rows from Excel/Google Sheets or paste CSV lines. With a header row the
+                    columns are matched automatically:
+                    <code className="text-xs bg-muted px-1 py-0.5 rounded block mt-1">
+                      Symbol Number, Roll Number, Student Name, Class/Grade, Section (optional)
                     </code>
+                    <span className="block mt-1 text-xs">
+                      Without a header, the order is: Roll Number, Student Name, Class/Grade,
+                      Section (optional).
+                    </span>
                   </DialogDescription>
                 </DialogHeader>
 
@@ -336,7 +357,7 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
                     rows={8}
                     value={pasteText}
                     onChange={(e) => setPasteText(e.target.value)}
-                    placeholder={`10-001\tAarav Sharma\tGrade 10\tA\n10-002\tBipana Rai\tGrade 10\tA\n11-001\tAnish Bista\tGrade 11\tB`}
+                    placeholder={`Symbol Number\tRoll Number\tStudent Name\tClass / Grade\tSection\n80001\t801\tAarav Sharma\tGrade 10\tA\n80002\t802\tBipana Rai\tGrade 10\tA\n90001\t901\tAnish Bista\tGrade 11\tB`}
                     className="font-mono text-xs"
                   />
                   <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
@@ -430,6 +451,7 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
                   <TableRow>
                     <TableHead className="w-12">#</TableHead>
                     <TableHead>Roll Number</TableHead>
+                    <TableHead>Symbol No.</TableHead>
                     <TableHead>Student Name</TableHead>
                     <TableHead>Class / Grade</TableHead>
                     <TableHead>Section</TableHead>
@@ -450,6 +472,9 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
                               Duplicate
                             </Badge>
                           )}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {stu.symbolNumber || '—'}
                         </TableCell>
                         <TableCell className="font-medium">{stu.name}</TableCell>
                         <TableCell>

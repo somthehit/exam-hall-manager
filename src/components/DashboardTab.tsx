@@ -9,9 +9,11 @@ import {
   Download,
   LayoutGrid,
   Play,
+  Save,
   Sparkles,
   Trash2,
   Users,
+  X,
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -23,12 +25,12 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
 } from '@/components/ui/select';
 import {
-  ArrangementStrategy,
+  ArrangementRules,
   ExamMeta,
   ExamState,
+  RulePreset,
 } from '@/types/exam';
 import {
   countAdjacentSameClassWarnings,
@@ -36,29 +38,108 @@ import {
   getTotalCapacity,
   getUniqueBlocks,
 } from '@/lib/seatingEngine';
+import { DEFAULT_ARRANGEMENT_RULES } from '@/lib/storage';
+import {
+  FILL_OPTIONS,
+  ORDER_FIELD_OPTIONS,
+  ROLL_ORDER_OPTIONS,
+  ROOM_MIX_OPTIONS,
+  RuleOption,
+  SEAT_DIRECTION_OPTIONS,
+  SEPARATION_OPTIONS,
+  STRATEGY_OPTIONS,
+  describeRules,
+  summarizeRules,
+} from '@/lib/arrangementRules';
 import { exportExamWorkbook } from '@/lib/excelIO';
 import { toast } from 'sonner';
 
 interface DashboardTabProps {
   state: ExamState;
   onUpdateMeta: (meta: ExamMeta) => void;
-  onRunAutoArrange: (strategy: ArrangementStrategy) => void;
+  onRunAutoArrange: (rules: ArrangementRules) => void;
+  onUpdateRules: (
+    rules: ArrangementRules | ((prev: ArrangementRules) => ArrangementRules)
+  ) => void;
+  onUpdateRulePresets: (presets: RulePreset[]) => void;
   onClearAssignments: () => void;
   onNavigateTab: (tab: string) => void;
+}
+
+/** A visible radio-card group — every option and its explanation is always shown. */
+function RuleOptionGroup<T extends string>({
+  title,
+  hint,
+  options,
+  value,
+  onChange,
+}: {
+  title: string;
+  hint?: string;
+  options: RuleOption<T>[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <p className="text-sm font-semibold leading-none">{title}</p>
+        {hint && <span className="text-[11px] text-muted-foreground">{hint}</span>}
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {options.map((option) => {
+          const active = option.value === value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onChange(option.value)}
+              className={`text-left rounded-lg border p-2.5 transition-all ${
+                active
+                  ? 'border-primary bg-primary/5 ring-1 ring-primary/40'
+                  : 'bg-card hover:bg-muted/50'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  className={`h-3.5 w-3.5 shrink-0 rounded-full border flex items-center justify-center ${
+                    active ? 'border-primary' : 'border-muted-foreground/40'
+                  }`}
+                >
+                  {active && <span className="h-2 w-2 rounded-full bg-primary" />}
+                </span>
+                <span className="text-xs font-semibold">{option.label}</span>
+              </div>
+              <p className="text-[11px] text-muted-foreground mt-1 leading-snug">
+                {option.description}
+              </p>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 export function DashboardTab({
   state,
   onUpdateMeta,
   onRunAutoArrange,
+  onUpdateRules,
+  onUpdateRulePresets,
   onClearAssignments,
   onNavigateTab,
 }: DashboardTabProps) {
-  const [strategy, setStrategy] = React.useState<ArrangementStrategy>(state.lastStrategy);
+  const rules = state.rules;
+  const rulePresets = state.rulePresets ?? [];
+  const [presetName, setPresetName] = React.useState('');
 
-  React.useEffect(() => {
-    setStrategy(state.lastStrategy);
-  }, [state.lastStrategy]);
+  const updateRules = (
+    patch: Partial<ArrangementRules> | ((prev: ArrangementRules) => Partial<ArrangementRules>)
+  ) => {
+    onUpdateRules((prev) => ({ ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) }));
+  };
 
   const activeRooms = state.rooms.filter((r) => r.isActive);
   const totalCapacity = getTotalCapacity(state.rooms, true);
@@ -105,6 +186,42 @@ export function DashboardTab({
   const handleMetaField = (field: keyof ExamMeta, value: string) => {
     onUpdateMeta({ ...state.meta, [field]: value });
   };
+
+  const savePreset = () => {
+    const name = presetName.trim();
+    if (!name) {
+      toast.error('Give the custom rule preset a name first.');
+      return;
+    }
+    const preset: RulePreset = {
+      id: `preset-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      rules: {
+        ...rules,
+        blockClassPins: { ...rules.blockClassPins },
+        excludedClasses: [...rules.excludedClasses],
+      },
+      createdAt: new Date().toISOString(),
+    };
+    onUpdateRulePresets([
+      ...rulePresets.filter((p) => p.name.trim().toLowerCase() !== name.toLowerCase()),
+      preset,
+    ]);
+    setPresetName('');
+    toast.success(`Custom rule preset "${name}" saved.`);
+  };
+
+  const loadPreset = (preset: RulePreset) => {
+    onUpdateRules({ ...DEFAULT_ARRANGEMENT_RULES, ...preset.rules });
+    toast.success(`Loaded rule preset "${preset.name}".`);
+  };
+
+  const deletePreset = (preset: RulePreset) => {
+    onUpdateRulePresets(rulePresets.filter((p) => p.id !== preset.id));
+    toast.info(`Deleted rule preset "${preset.name}".`);
+  };
+
+  const summaryRows = describeRules(rules);
 
   return (
     <div className="space-y-6">
@@ -195,10 +312,11 @@ export function DashboardTab({
               Auto-Seat Arrangement Engine
             </CardTitle>
             <CardDescription>
-              Deterministic seat allocation across Block A &amp; Block B. Choose a strategy and generate the seating plan.
+              Configure the seating rules below — every option is described in plain text. The
+              engine then arranges seats exactly according to the selected rules.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-5">
             {totalCapacity < state.students.length && (
               <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 flex items-start gap-2">
                 <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
@@ -210,50 +328,284 @@ export function DashboardTab({
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
-              <div className="sm:col-span-2 space-y-1.5">
-                <Label htmlFor="strategy-select">Arrangement Strategy</Label>
-                <Select
-                  value={strategy}
-                  onValueChange={(v) => setStrategy(v as ArrangementStrategy)}
+            {/* All rule groups — full text always visible */}
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-5">
+              <RuleOptionGroup
+                title="Arrangement Strategy"
+                hint="Core layout algorithm"
+                options={STRATEGY_OPTIONS}
+                value={rules.strategy}
+                onChange={(strategy) => updateRules({ strategy })}
+              />
+              <RuleOptionGroup
+                title="Order Students By"
+                hint="Roll number or alphabetically"
+                options={ORDER_FIELD_OPTIONS}
+                value={rules.orderBy}
+                onChange={(orderBy) => updateRules({ orderBy })}
+              />
+              <RuleOptionGroup
+                title="Order Direction"
+                hint="Ascending / descending / zigzag / shuffled"
+                options={ROLL_ORDER_OPTIONS}
+                value={rules.rollOrder}
+                onChange={(rollOrder) => updateRules({ rollOrder })}
+              />
+              <RuleOptionGroup
+                title="Bench Separation (Anti-Cheating)"
+                hint="Who may sit together on a bench"
+                options={SEPARATION_OPTIONS}
+                value={rules.separationMode}
+                onChange={(separationMode) => updateRules({ separationMode })}
+              />
+              <RuleOptionGroup
+                title="Room Composition"
+                hint="Mix classes in every room"
+                options={ROOM_MIX_OPTIONS}
+                value={rules.roomMixMode}
+                onChange={(roomMixMode) => updateRules({ roomMixMode })}
+              />
+              <RuleOptionGroup
+                title="Room Fill Pattern"
+                hint="Used when classes are grouped"
+                options={FILL_OPTIONS}
+                value={rules.fillMode}
+                onChange={(fillMode) => updateRules({ fillMode })}
+              />
+              <RuleOptionGroup
+                title="Seat Direction"
+                hint="Fill order inside each bench"
+                options={SEAT_DIRECTION_OPTIONS}
+                value={rules.seatDirection}
+                onChange={(seatDirection) => updateRules({ seatDirection })}
+              />
+            </div>
+
+            {/* Selected rule summary */}
+            <div className="rounded-lg border bg-muted/30 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wide">
+                  Selected Rule Summary
+                </p>
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="h-auto p-0 text-xs"
+                  onClick={() => onUpdateRules({ ...DEFAULT_ARRANGEMENT_RULES })}
                 >
-                  <SelectTrigger id="strategy-select">
-                    <SelectValue placeholder="Select strategy" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="interleaved">
-                      Anti-Cheating Interleaved (Recommended)
-                    </SelectItem>
-                    <SelectItem value="block_split">
-                      Block Split (Separate Classes by Block + Interleave)
-                    </SelectItem>
-                    <SelectItem value="sequential">
-                      Sequential (By Class &amp; Roll Number)
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
+                  Reset to defaults
+                </Button>
+              </div>
+              <p className="text-[11px] text-muted-foreground">{summarizeRules(rules)}</p>
+              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5">
+                {summaryRows.map((row) => (
+                  <div key={row.label}>
+                    <dt className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">
+                      {row.label}
+                    </dt>
+                    <dd className="text-xs font-medium mt-0.5">{row.value}</dd>
+                    <p className="text-[11px] text-muted-foreground leading-snug">
+                      {row.detail}
+                    </p>
+                  </div>
+                ))}
+              </dl>
+            </div>
+
+            {/* Custom rule presets */}
+            <div className="rounded-lg border p-3 space-y-2.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wide">
+                  Custom Rule Presets ({rulePresets.length})
+                </p>
+                <span className="text-[11px] text-muted-foreground">
+                  Save the rules above as a reusable preset for other exams.
+                </span>
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Input
+                  value={presetName}
+                  onChange={(e) => setPresetName(e.target.value)}
+                  placeholder="Preset name, e.g. Mixed + Alphabetical + Anti-Cheat"
+                  className="h-8 text-xs"
+                />
                 <Button
-                  className="flex-1"
-                  onClick={() => onRunAutoArrange(strategy)}
-                  disabled={activeRooms.length === 0 || state.students.length === 0}
+                  type="button"
+                  size="sm"
+                  className="h-8 shrink-0"
+                  onClick={savePreset}
+                  disabled={!presetName.trim()}
                 >
-                  <Play className="h-4 w-4 mr-1.5" />
-                  Auto-Arrange
+                  <Save className="h-3.5 w-3.5 mr-1.5" />
+                  Save Current Rules
                 </Button>
-                {state.assignments.length > 0 && (
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    title="Clear Seat Assignments"
-                    onClick={onClearAssignments}
-                  >
-                    <Trash2 className="h-4 w-4 text-destructive" />
-                  </Button>
-                )}
               </div>
+
+              {rulePresets.length === 0 ? (
+                <p className="text-[11px] text-muted-foreground">
+                  No custom presets yet — configure any rules above and save them under a name.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {rulePresets.map((preset) => (
+                    <div
+                      key={preset.id}
+                      className="flex items-center gap-1 rounded-md border bg-card px-2 py-1 text-xs"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => loadPreset(preset)}
+                        className="font-medium hover:underline"
+                        title="Apply this preset"
+                      >
+                        {preset.name}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deletePreset(preset)}
+                        className="text-muted-foreground hover:text-destructive"
+                        title="Delete preset"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Advanced rules: exclusions + block pins */}
+            <div className="pt-3 border-t space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">
+                  Advanced Rules
+                  {rules.excludedClasses.length > 0 ||
+                  Object.keys(rules.blockClassPins).length > 0
+                    ? ' • customized'
+                    : ''}
+                </p>
+              </div>
+
+              {classBreakdown.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Add students to configure class exclusions and block pins.
+                </p>
+              ) : (
+                <>
+                  <div className="space-y-1.5">
+                    <Label>Excluded Classes (not seated in this plan)</Label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {classBreakdown.map(([cls, count]) => {
+                        const isExcluded = rules.excludedClasses.some(
+                          (c) => c.trim().toLowerCase() === cls.trim().toLowerCase()
+                        );
+                        return (
+                          <Button
+                            key={cls}
+                            type="button"
+                            size="sm"
+                            variant={isExcluded ? 'secondary' : 'outline'}
+                            className={`h-7 text-xs ${isExcluded ? 'opacity-60 line-through' : ''}`}
+                            title={
+                              isExcluded
+                                ? 'Click to include this class again'
+                                : 'Click to exclude this class from seating'
+                            }
+                            onClick={() =>
+                              updateRules((prev) => ({
+                                excludedClasses: isExcluded
+                                  ? prev.excludedClasses.filter(
+                                      (c) =>
+                                        c.trim().toLowerCase() !== cls.trim().toLowerCase()
+                                    )
+                                  : [...prev.excludedClasses, cls],
+                              }))
+                            }
+                          >
+                            {cls} ({count})
+                          </Button>
+                        );
+                      })}
+                    </div>
+                    {rules.excludedClasses.length > 0 && (
+                      <p className="text-[11px] text-amber-700">
+                        {rules.excludedClasses.length} class(es) will be skipped by
+                        Auto-Arrange.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label>Class → Block Pins (force a class into one block)</Label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                      {classBreakdown.map(([cls]) => {
+                        const pinned = rules.blockClassPins[cls] ?? '';
+                        return (
+                          <div
+                            key={cls}
+                            className="flex items-center gap-2 rounded-md border px-2.5 py-1.5"
+                          >
+                            <span className="text-xs font-medium truncate flex-1">{cls}</span>
+                            <Select
+                              value={pinned || '__ANY__'}
+                              onValueChange={(v) => {
+                                if (!v) return;
+                                updateRules((prev) => {
+                                  const next = { ...prev.blockClassPins };
+                                  if (v === '__ANY__') delete next[cls];
+                                  else next[cls] = v;
+                                  return { blockClassPins: next };
+                                });
+                              }}
+                            >
+                              <SelectTrigger className="h-7 w-[130px] text-xs shrink-0">
+                                <span className="flex flex-1 items-center text-left line-clamp-1">
+                                  {pinned || 'Any Block'}
+                                </span>
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="__ANY__">Any Block</SelectItem>
+                                {blocks.map((b) => (
+                                  <SelectItem key={b} value={b}>
+                                    {b}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {blocks.length === 0 && (
+                      <p className="text-[11px] text-muted-foreground">
+                        No active blocks found — add rooms first.
+                      </p>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2 pt-1">
+              <Button
+                className="flex-1"
+                onClick={() => onRunAutoArrange(rules)}
+                disabled={activeRooms.length === 0 || state.students.length === 0}
+              >
+                <Play className="h-4 w-4 mr-1.5" />
+                Auto-Arrange With These Rules
+              </Button>
+              {state.assignments.length > 0 && (
+                <Button
+                  variant="outline"
+                  size="icon"
+                  title="Clear Seat Assignments"
+                  onClick={onClearAssignments}
+                >
+                  <Trash2 className="h-4 w-4 text-destructive" />
+                </Button>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t text-xs text-muted-foreground">

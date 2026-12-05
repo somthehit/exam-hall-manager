@@ -1,15 +1,15 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { ClipboardList, DoorOpen, FileCheck2, Printer } from 'lucide-react';
+import { Check, ClipboardList, DoorOpen, FileCheck2, LayoutGrid, Printer, X } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
 } from '@/components/ui/select';
 import { ExamState, Room } from '@/types/exam';
 import {
@@ -18,12 +18,62 @@ import {
   getSeatPositionName,
   sortRoomsDeterministically,
 } from '@/lib/seatingEngine';
+import { buildBenches, RoomChart } from '@/components/RoomChart';
+import { toast } from 'sonner';
 
 interface PrintSlipTabProps {
   state: ExamState;
 }
 
-type PrintMode = 'attendance' | 'door_chart' | 'master_summary';
+type PrintMode = 'attendance' | 'door_chart' | 'visual_map' | 'master_summary';
+
+type ColumnKey =
+  | 'sn'
+  | 'bench'
+  | 'symbol'
+  | 'roll'
+  | 'name'
+  | 'class'
+  | 'section'
+  | 'answerSheet'
+  | 'signature';
+
+const COLUMN_OPTIONS: {
+  key: ColumnKey;
+  label: string;
+  headClassName: string;
+}[] = [
+  { key: 'sn', label: 'S.N.', headClassName: 'text-center w-10' },
+  { key: 'bench', label: 'Bench / Seat', headClassName: 'text-center w-20' },
+  { key: 'symbol', label: 'Symbol No.', headClassName: 'text-left w-24' },
+  { key: 'roll', label: 'Roll No.', headClassName: 'text-left w-24' },
+  { key: 'name', label: 'Student Name', headClassName: 'text-left' },
+  { key: 'class', label: 'Class / Grade', headClassName: 'text-left w-28' },
+  { key: 'section', label: 'Section', headClassName: 'text-center w-16' },
+  { key: 'answerSheet', label: 'Answer Sheet No.', headClassName: 'text-center w-32' },
+  { key: 'signature', label: 'Signature', headClassName: 'text-center w-32' },
+];
+
+const DEFAULT_VISIBLE_COLUMNS: Record<ColumnKey, boolean> = {
+  sn: true,
+  bench: true,
+  symbol: true,
+  roll: true,
+  name: true,
+  class: true,
+  section: false,
+  answerSheet: true,
+  signature: true,
+};
+
+const PRINT_COLUMNS_STORAGE_KEY = 'exam-hall.print-columns';
+
+interface ClassTotal {
+  className: string;
+  total: number;
+  seated: number;
+  sections: string[];
+}
 
 export function PrintSlipTab({ state }: PrintSlipTabProps) {
   const activeRooms = useMemo(
@@ -33,16 +83,118 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
 
   const [selectedRoomId, setSelectedRoomId] = useState<string>('ALL');
   const [printMode, setPrintMode] = useState<PrintMode>('attendance');
+  const [visibleColumns, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
+    DEFAULT_VISIBLE_COLUMNS
+  );
+  const firstColumnSave = React.useRef(true);
+
+  // Restore saved column choices on mount
+  React.useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(PRINT_COLUMNS_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<Record<ColumnKey, boolean>>;
+      // Hydration-safe restore: component first renders defaults, then applies saved choices.
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time restore from localStorage
+      setVisibleColumns({ ...DEFAULT_VISIBLE_COLUMNS, ...parsed });
+    } catch {
+      /* ignore malformed saved settings */
+    }
+  }, []);
+
+  // Persist column choices (skip the initial mount write)
+  React.useEffect(() => {
+    if (firstColumnSave.current) {
+      firstColumnSave.current = false;
+      return;
+    }
+    try {
+      window.localStorage.setItem(
+        PRINT_COLUMNS_STORAGE_KEY,
+        JSON.stringify(visibleColumns)
+      );
+    } catch {
+      /* storage unavailable */
+    }
+  }, [visibleColumns]);
+
+  const toggleColumn = (key: ColumnKey) => {
+    setVisibleColumns((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      if (!Object.values(next).some(Boolean)) {
+        toast.error('Keep at least one field visible on the printed sheet.');
+        return prev;
+      }
+      return next;
+    });
+  };
+
+  const showAllColumns = () =>
+    setVisibleColumns(
+      COLUMN_OPTIONS.reduce(
+        (acc, col) => ({ ...acc, [col.key]: true }),
+        {} as Record<ColumnKey, boolean>
+      )
+    );
+
+  const resetColumns = () => setVisibleColumns(DEFAULT_VISIBLE_COLUMNS);
 
   const studentMap = useMemo(
     () => new Map(state.students.map((s) => [s.id, s])),
     [state.students]
   );
 
+  const allClasses = useMemo(
+    () =>
+      Array.from(new Set(state.students.map((s) => s.className))).sort((a, b) =>
+        a.localeCompare(b, undefined, { numeric: true })
+      ),
+    [state.students]
+  );
+
+  // Overall class-wise totals across the whole exam (not just one room)
+  const classTotals = useMemo<ClassTotal[]>(() => {
+    const map = new Map<string, { total: number; seated: number; sections: Set<string> }>();
+    for (const s of state.students) {
+      const cls = s.className.trim() || 'Unassigned';
+      const entry = map.get(cls) ?? { total: 0, seated: 0, sections: new Set<string>() };
+      entry.total += 1;
+      if (s.section?.trim()) entry.sections.add(s.section.trim());
+      map.set(cls, entry);
+    }
+    const classOf = new Map(state.students.map((s) => [s.id, s.className.trim() || 'Unassigned']));
+    for (const a of state.assignments) {
+      if (!a.studentId) continue;
+      const cls = classOf.get(a.studentId);
+      if (!cls) continue;
+      const entry = map.get(cls);
+      if (entry) entry.seated += 1;
+    }
+    return Array.from(map.entries())
+      .map(([className, entry]) => ({
+        className,
+        total: entry.total,
+        seated: entry.seated,
+        sections: Array.from(entry.sections).sort((a, b) => a.localeCompare(b)),
+      }))
+      .sort((a, b) => a.className.localeCompare(b.className, undefined, { numeric: true }));
+  }, [state.students, state.assignments]);
+
+  const totalSeated = state.assignments.filter((a) => a.studentId !== null).length;
+  const totalUnseated = Math.max(0, state.students.length - totalSeated);
+
   const roomsToPrint = useMemo(() => {
     if (selectedRoomId === 'ALL') return activeRooms;
     return activeRooms.filter((r) => r.id === selectedRoomId);
   }, [activeRooms, selectedRoomId]);
+
+  // Rooms with at least one seated student, used by the visual map to avoid blank pages.
+  const roomsWithStudents = useMemo(() => {
+    const roomIds = new Set(
+      state.assignments.filter((a) => a.studentId !== null).map((a) => a.roomId)
+    );
+    return roomsToPrint.filter((r) => roomIds.has(r.id));
+  }, [roomsToPrint, state.assignments]);
 
   const getRoomRows = (room: Room) => {
     const rows = state.assignments
@@ -80,24 +232,35 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
     <div className="space-y-6">
       {/* Print Controls (hidden on actual print) */}
       <Card className="print:hidden">
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Printer className="h-4 w-4 text-primary" />
-              Print-Ready A4 Room Slips
-            </CardTitle>
-            <CardDescription>
-              Choose Room Attendance Sheet (with Answer Sheet No. &amp; Signature) or Door Chart, then print to A4.
-            </CardDescription>
+        <CardHeader className="print:hidden space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Printer className="h-4 w-4 text-primary" />
+                Print-Ready A4 Room Slips
+              </CardTitle>
+              <CardDescription>
+                Choose an Attendance Sheet, Door Chart, or the Visual Seating Map, then print to A4.
+              </CardDescription>
+            </div>
+
+            <Button
+              size="sm"
+              className="h-9 shrink-0 self-start px-4 whitespace-nowrap"
+              onClick={() => window.print()}
+            >
+              <Printer className="h-4 w-4 mr-1.5" />
+              Print A4
+            </Button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg border p-0.5 bg-muted/50">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="inline-flex w-full rounded-lg border p-0.5 bg-muted/50 sm:w-auto">
               <Button
                 type="button"
                 variant={printMode === 'attendance' ? 'default' : 'ghost'}
                 size="sm"
-                className="h-8 text-xs"
+                className="h-8 flex-1 text-xs sm:flex-none"
                 onClick={() => setPrintMode('attendance')}
               >
                 <FileCheck2 className="h-3.5 w-3.5 mr-1.5" />
@@ -107,7 +270,7 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
                 type="button"
                 variant={printMode === 'door_chart' ? 'default' : 'ghost'}
                 size="sm"
-                className="h-8 text-xs"
+                className="h-8 flex-1 text-xs sm:flex-none"
                 onClick={() => setPrintMode('door_chart')}
               >
                 <DoorOpen className="h-3.5 w-3.5 mr-1.5" />
@@ -115,9 +278,19 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
               </Button>
               <Button
                 type="button"
+                variant={printMode === 'visual_map' ? 'default' : 'ghost'}
+                size="sm"
+                className="h-8 flex-1 text-xs sm:flex-none"
+                onClick={() => setPrintMode('visual_map')}
+              >
+                <LayoutGrid className="h-3.5 w-3.5 mr-1.5" />
+                Visual Seating Map
+              </Button>
+              <Button
+                type="button"
                 variant={printMode === 'master_summary' ? 'default' : 'ghost'}
                 size="sm"
-                className="h-8 text-xs"
+                className="h-8 flex-1 text-xs sm:flex-none"
                 onClick={() => setPrintMode('master_summary')}
               >
                 <ClipboardList className="h-3.5 w-3.5 mr-1.5" />
@@ -125,15 +298,22 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
               </Button>
             </div>
 
-            {printMode !== 'master_summary' && (
+            {printMode !== 'master_summary' ? (
               <Select
                 value={selectedRoomId}
                 onValueChange={(v) => {
                   if (v) setSelectedRoomId(v);
                 }}
               >
-                <SelectTrigger className="w-[200px] h-9">
-                  <SelectValue placeholder="Select Room" />
+                <SelectTrigger className="w-full h-9 sm:w-[240px]">
+                  <span className="flex flex-1 items-center text-left line-clamp-1">
+                    {selectedRoomId === 'ALL'
+                      ? `All Active Rooms (${activeRooms.length})`
+                      : (() => {
+                          const room = activeRooms.find((r) => r.id === selectedRoomId);
+                          return room ? `${room.block} • ${room.roomNumber}` : 'Select Room';
+                        })()}
+                  </span>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="ALL">All Active Rooms ({activeRooms.length})</SelectItem>
@@ -144,13 +324,100 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
                   ))}
                 </SelectContent>
               </Select>
+            ) : (
+              <span className="text-xs text-muted-foreground">
+                Prints one summary page for all rooms.
+              </span>
             )}
-
-            <Button size="sm" onClick={() => window.print()}>
-              <Printer className="h-4 w-4 mr-1.5" />
-              Print A4
-            </Button>
           </div>
+
+          {/* Class-wise totals across the exam (screen summary) */}
+          <div className="rounded-lg border bg-muted/20 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide">
+                Class-wise Student Totals
+              </p>
+              <p className="text-xs text-muted-foreground">
+                <strong className="text-foreground">{state.students.length}</strong> total •{' '}
+                <strong className="text-foreground">{totalSeated}</strong> seated •{' '}
+                <strong className="text-foreground">{totalUnseated}</strong> not seated
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {classTotals.length === 0 ? (
+                <span className="text-xs text-muted-foreground">No students yet.</span>
+              ) : (
+                classTotals.map((totals) => (
+                  <Badge key={totals.className} variant="secondary" className="text-xs">
+                    {totals.className}: {totals.total}
+                    <span className="text-muted-foreground ml-1">
+                      ({totals.seated} seated)
+                    </span>
+                  </Badge>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* Field filters (attendance sheet only) */}
+          {printMode === 'attendance' && (
+            <div className="rounded-lg border p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide">
+                    Fields to print
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Turn off any column you do not need on the attendance sheet.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    className="h-auto p-0 text-xs"
+                    onClick={showAllColumns}
+                  >
+                    Select all
+                  </Button>
+                  <span className="text-muted-foreground">•</span>
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    className="h-auto p-0 text-xs"
+                    onClick={resetColumns}
+                  >
+                    Default
+                  </Button>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {COLUMN_OPTIONS.map((col) => {
+                  const on = visibleColumns[col.key];
+                  return (
+                    <Button
+                      key={col.key}
+                      type="button"
+                      size="sm"
+                      variant={on ? 'secondary' : 'outline'}
+                      aria-pressed={on}
+                      className={`h-7 text-xs ${on ? '' : 'opacity-70'}`}
+                      onClick={() => toggleColumn(col.key)}
+                    >
+                      {on ? (
+                        <Check className="h-3 w-3 mr-1" />
+                      ) : (
+                        <X className="h-3 w-3 mr-1" />
+                      )}
+                      {col.label}
+                    </Button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </CardHeader>
       </Card>
 
@@ -223,6 +490,68 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
             </tbody>
           </table>
 
+          {/* Overall class-wise student totals */}
+          <div className="mt-6">
+            <h3 className="text-xs font-bold uppercase tracking-wider mb-2">
+              Class-wise Student Totals
+            </h3>
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr className="bg-neutral-100">
+                  <th className="border border-black px-2 py-1.5 text-left">Class / Grade</th>
+                  <th className="border border-black px-2 py-1.5 text-left">Sections</th>
+                  <th className="border border-black px-2 py-1.5 text-right">Total Students</th>
+                  <th className="border border-black px-2 py-1.5 text-right">Seated</th>
+                  <th className="border border-black px-2 py-1.5 text-right">Not Seated</th>
+                </tr>
+              </thead>
+              <tbody>
+                {classTotals.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="border border-black px-2 py-2 text-center">
+                      No students registered.
+                    </td>
+                  </tr>
+                ) : (
+                  classTotals.map((totals) => (
+                    <tr key={totals.className}>
+                      <td className="border border-black px-2 py-1.5 font-medium">
+                        {totals.className}
+                      </td>
+                      <td className="border border-black px-2 py-1.5">
+                        {totals.sections.join(', ') || '—'}
+                      </td>
+                      <td className="border border-black px-2 py-1.5 text-right font-semibold">
+                        {totals.total}
+                      </td>
+                      <td className="border border-black px-2 py-1.5 text-right">
+                        {totals.seated}
+                      </td>
+                      <td className="border border-black px-2 py-1.5 text-right">
+                        {Math.max(0, totals.total - totals.seated)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+              <tfoot>
+                <tr className="bg-neutral-50 font-bold">
+                  <td className="border border-black px-2 py-1.5">Total</td>
+                  <td className="border border-black px-2 py-1.5"></td>
+                  <td className="border border-black px-2 py-1.5 text-right">
+                    {classTotals.reduce((sum, c) => sum + c.total, 0)}
+                  </td>
+                  <td className="border border-black px-2 py-1.5 text-right">
+                    {classTotals.reduce((sum, c) => sum + c.seated, 0)}
+                  </td>
+                  <td className="border border-black px-2 py-1.5 text-right">
+                    {classTotals.reduce((sum, c) => sum + Math.max(0, c.total - c.seated), 0)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
           <div className="mt-10 pt-4 flex justify-between text-xs">
             <div className="text-center pt-6 border-t border-black w-48">Prepared By</div>
             <div className="text-center pt-6 border-t border-black w-48">Exam Controller</div>
@@ -230,7 +559,27 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
         </section>
       ) : (
       <div className="space-y-8 print:space-y-0">
-        {roomsToPrint.map((room, roomIdx) => {
+        {(printMode === 'visual_map' ? roomsWithStudents : roomsToPrint).map((room, roomIdx) => {
+          if (printMode === 'visual_map') {
+            return (
+              <div
+                key={room.id}
+                className={`bg-white text-black border rounded-xl p-6 sm:p-8 shadow-sm print:shadow-none print:border-0 print:rounded-none print:p-0 ${
+                  roomIdx < roomsWithStudents.length - 1 ? 'print:break-after-page' : ''
+                }`}
+              >
+                <RoomChart
+                  room={room}
+                  benches={buildBenches(room, state.assignments)}
+                  studentMap={studentMap}
+                  allClasses={allClasses}
+                  meta={state.meta}
+                  alwaysShowHeader
+                />
+              </div>
+            );
+          }
+
           const { rows, classCounts } = getRoomRows(room);
           if (rows.length === 0) return null;
 
@@ -292,42 +641,132 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
                   <table className="w-full border-collapse text-xs">
                     <thead>
                       <tr className="bg-neutral-100">
-                        <th className="border border-black px-2 py-1.5 text-center w-10">S.N.</th>
-                        <th className="border border-black px-2 py-1.5 text-center w-20">Bench / Seat</th>
-                        <th className="border border-black px-2 py-1.5 text-left w-28">Roll No.</th>
-                        <th className="border border-black px-2 py-1.5 text-left">Student Name</th>
-                        <th className="border border-black px-2 py-1.5 text-left w-28">Class / Grade</th>
-                        <th className="border border-black px-2 py-1.5 text-center w-32">Answer Sheet No.</th>
-                        <th className="border border-black px-2 py-1.5 text-center w-32">Signature</th>
+                        {COLUMN_OPTIONS.filter((col) => visibleColumns[col.key]).map((col) => (
+                          <th
+                            key={col.key}
+                            className={`border border-black px-2 py-1.5 ${col.headClassName}`}
+                          >
+                            {col.label}
+                          </th>
+                        ))}
                       </tr>
                     </thead>
                     <tbody>
                       {rows.map(({ assignment, student }, i) => (
                         <tr key={assignment.id}>
-                          <td className="border border-black px-2 py-2 text-center">{i + 1}</td>
-                          <td className="border border-black px-2 py-2 text-center font-mono">
-                            {formatBenchSeatLabel(
-                              assignment.benchIndex,
-                              assignment.seatIndex,
-                              room.seatsPerBench
-                            )}
-                          </td>
-                          <td className="border border-black px-2 py-2 font-mono font-bold">
-                            {student!.rollNumber}
-                          </td>
-                          <td className="border border-black px-2 py-2 font-medium">
-                            {student!.name}
-                          </td>
-                          <td className="border border-black px-2 py-2">
-                            {student!.className}
-                            {student!.section ? ` (${student!.section})` : ''}
-                          </td>
-                          <td className="border border-black px-2 py-2"></td>
-                          <td className="border border-black px-2 py-2"></td>
+                          {COLUMN_OPTIONS.filter((col) => visibleColumns[col.key]).map((col) => {
+                            switch (col.key) {
+                              case 'sn':
+                                return (
+                                  <td
+                                    key={col.key}
+                                    className="border border-black px-2 py-2 text-center"
+                                  >
+                                    {i + 1}
+                                  </td>
+                                );
+                              case 'bench':
+                                return (
+                                  <td
+                                    key={col.key}
+                                    className="border border-black px-2 py-2 text-center font-mono"
+                                  >
+                                    {formatBenchSeatLabel(
+                                      assignment.benchIndex,
+                                      assignment.seatIndex,
+                                      room.seatsPerBench
+                                    )}
+                                  </td>
+                                );
+                              case 'symbol':
+                                return (
+                                  <td
+                                    key={col.key}
+                                    className="border border-black px-2 py-2 font-mono text-xs"
+                                  >
+                                    {student!.symbolNumber || '—'}
+                                  </td>
+                                );
+                              case 'roll':
+                                return (
+                                  <td
+                                    key={col.key}
+                                    className="border border-black px-2 py-2 font-mono font-bold"
+                                  >
+                                    {student!.rollNumber}
+                                  </td>
+                                );
+                              case 'name':
+                                return (
+                                  <td
+                                    key={col.key}
+                                    className="border border-black px-2 py-2 font-medium"
+                                  >
+                                    {student!.name}
+                                  </td>
+                                );
+                              case 'class':
+                                return (
+                                  <td key={col.key} className="border border-black px-2 py-2">
+                                    {student!.className}
+                                    {!visibleColumns.section && student!.section
+                                      ? ` (${student!.section})`
+                                      : ''}
+                                  </td>
+                                );
+                              case 'section':
+                                return (
+                                  <td
+                                    key={col.key}
+                                    className="border border-black px-2 py-2 text-center"
+                                  >
+                                    {student!.section || '—'}
+                                  </td>
+                                );
+                              case 'answerSheet':
+                                return (
+                                  <td
+                                    key={col.key}
+                                    className="border border-black px-2 py-2"
+                                  ></td>
+                                );
+                              case 'signature':
+                                return (
+                                  <td
+                                    key={col.key}
+                                    className="border border-black px-2 py-2"
+                                  ></td>
+                                );
+                              default:
+                                return null;
+                            }
+                          })}
                         </tr>
                       ))}
                     </tbody>
                   </table>
+
+                  {/* Class-wise total for this room */}
+                  <div className="mt-3 flex flex-wrap items-center gap-2 text-xs border-t border-neutral-300 pt-2">
+                    <span className="font-bold uppercase tracking-wider">
+                      Class-wise Total:
+                    </span>
+                    {classCounts.length === 0 ? (
+                      <span className="text-neutral-500">No students</span>
+                    ) : (
+                      classCounts.map(([cls, cnt]) => (
+                        <span
+                          key={cls}
+                          className="border border-neutral-400 px-1.5 py-0.5 rounded"
+                        >
+                          {cls}: <strong>{cnt}</strong>
+                        </span>
+                      ))
+                    )}
+                    <span className="ml-auto">
+                      <strong>Room Total:</strong> {rows.length}
+                    </span>
+                  </div>
 
                   {/* Invigilator Footer */}
                   <div className="mt-8 pt-4 grid grid-cols-3 gap-6 text-xs">

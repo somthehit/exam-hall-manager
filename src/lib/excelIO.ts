@@ -37,7 +37,7 @@ function sheetToObjectsAutoHeader(ws: XLSX.WorkSheet): Record<string, unknown>[]
     if (!Array.isArray(row)) return false;
     const normalized = row.map(normalizeHeader);
     return (
-      normalized.some((h) => ['block', 'roomnoname', 'roomnumber', 'roomno', 'symbolrollno', 'rollnumber', 'rollno', 'studentname'].includes(h))
+      normalized.some((h) => ['block', 'roomnoname', 'roomnumber', 'roomno', 'symbolrollno', 'symbolnumber', 'rollnumber', 'rollno', 'studentname'].includes(h))
     );
   });
   if (headerIdx > 0) {
@@ -77,8 +77,26 @@ function mapStudentRow(
     }
     return '';
   };
+  // Looks up a column while skipping headers containing any excluded fragment
+  // (used so "Symbol Number" is never mistaken for the roll column and vice versa).
+  const getExcluding = (exclude: string[], ...keys: string[]): string => {
+    for (const k of keys) {
+      const found = entries.find(
+        ([hk]) =>
+          (hk === k || hk.includes(k)) &&
+          !exclude.some((e) => hk.includes(e)) &&
+          String(hk) !== ''
+      );
+      if (found && String(found[1] ?? '').trim() !== '') {
+        return String(found[1]).trim();
+      }
+    }
+    return '';
+  };
 
-  const rollNumber = get('symbolrollno', 'rollnumber', 'rollno', 'roll', 'symbolno', 'regno');
+  const symbolNumber = getExcluding(['roll'], 'symbolnumber', 'symbolno', 'symbol');
+  // Legacy combined "Symbol / Roll No." headers still map to the roll number
+  const rollNumber = get('rollnumber', 'rollno', 'roll', 'regno', 'symbolrollno');
   const name = get('studentname', 'fullname', 'name');
   const className = get('classgrade', 'classname', 'class', 'grade', 'program', 'semester');
   const section = get('section', 'sec');
@@ -86,12 +104,13 @@ function mapStudentRow(
   const assignedRoom = get('assignedroom', 'roomno', 'room');
   const benchSeat = get('benchseatno', 'benchseat', 'seatno');
 
-  if (!rollNumber && !name) return null;
+  if (!rollNumber && !symbolNumber && !name) return null;
 
   return {
     student: {
       id: `stu-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 6)}`,
-      rollNumber: rollNumber || `R-${index + 1}`,
+      rollNumber: rollNumber || symbolNumber || `R-${index + 1}`,
+      ...(symbolNumber ? { symbolNumber } : {}),
       name: name || `Student ${index + 1}`,
       className: className || 'General',
       ...(section ? { section } : {}),
@@ -449,7 +468,7 @@ export function exportExamWorkbook(state: ExamState): void {
     });
     setCell(dashSheet, `D${r}`, {
       t: 'n',
-      f: `COUNTIF('Student Allocation'!$F$6:$F$${stuMaxRow},A${r})`,
+      f: `COUNTIF('Student Allocation'!$G$6:$G$${stuMaxRow},A${r})`,
       v: b.alloc,
     });
     setCell(dashSheet, `E${r}`, { t: 'n', f: `C${r}-D${r}`, v: b.rem });
@@ -566,7 +585,7 @@ export function exportExamWorkbook(state: ExamState): void {
       setCell(roomsSheet, `F${r}`, { t: 'n', f: `IF(OR(D${r}="",E${r}=""),"",D${r}*E${r})`, v: cap });
       setCell(roomsSheet, `G${r}`, {
         t: 'n',
-        f: `IF(OR(A${r}="",B${r}=""),"",COUNTIFS('Student Allocation'!$F$6:$F$${stuMaxRow},A${r},'Student Allocation'!$G$6:$G$${stuMaxRow},B${r}))`,
+        f: `IF(OR(A${r}="",B${r}=""),"",COUNTIFS('Student Allocation'!$G$6:$G$${stuMaxRow},A${r},'Student Allocation'!$H$6:$H$${stuMaxRow},B${r}))`,
         v: alloc,
       });
       setCell(roomsSheet, `H${r}`, { t: 'n', f: `IF(F${r}="","",F${r}-G${r})`, v: rem });
@@ -583,7 +602,7 @@ export function exportExamWorkbook(state: ExamState): void {
       setCell(roomsSheet, `F${r}`, { t: 's', f: `IF(OR(D${r}="",E${r}=""),"",D${r}*E${r})`, v: '' });
       setCell(roomsSheet, `G${r}`, {
         t: 's',
-        f: `IF(OR(A${r}="",B${r}=""),"",COUNTIFS('Student Allocation'!$F$6:$F$${stuMaxRow},A${r},'Student Allocation'!$G$6:$G$${stuMaxRow},B${r}))`,
+        f: `IF(OR(A${r}="",B${r}=""),"",COUNTIFS('Student Allocation'!$G$6:$G$${stuMaxRow},A${r},'Student Allocation'!$H$6:$H$${stuMaxRow},B${r}))`,
         v: '',
       });
       setCell(roomsSheet, `H${r}`, { t: 's', f: `IF(F${r}="","",F${r}-G${r})`, v: '' });
@@ -616,11 +635,12 @@ export function exportExamWorkbook(state: ExamState): void {
   setCell(allocSheet, 'A1', { t: 's', v: 'STUDENT EXAM HALL ALLOCATION' });
   setCell(allocSheet, 'A2', {
     t: 's',
-    v: "Auto-arranged student seating. Columns A (S.N.) and I (Status) validate automatically against 'Rooms & Capacity'.",
+    v: "Auto-arranged student seating. Columns A (S.N.) and J (Status) validate automatically against 'Rooms & Capacity'.",
   });
   const allocHeaders = [
     'S.N.',
-    'Symbol / Roll No.',
+    'Symbol No.',
+    'Roll No.',
     'Student Name',
     'Class / Grade',
     'Section',
@@ -642,32 +662,34 @@ export function exportExamWorkbook(state: ExamState): void {
       const benchLabel =
         a && room ? formatBenchSeatLabel(a.benchIndex, a.seatIndex, room.seatsPerBench) : '';
 
-      setCell(allocSheet, `A${r}`, { t: 'n', f: `IF(AND(B${r}="",C${r}=""),"",ROW()-5)`, v: r - 5 });
-      setCell(allocSheet, `B${r}`, { t: 's', v: stu.rollNumber });
-      setCell(allocSheet, `C${r}`, { t: 's', v: stu.name });
-      setCell(allocSheet, `D${r}`, { t: 's', v: stu.className });
-      setCell(allocSheet, `E${r}`, { t: 's', v: stu.section ?? '' });
-      setCell(allocSheet, `F${r}`, { t: 's', v: room?.block ?? '' });
-      setCell(allocSheet, `G${r}`, { t: 's', v: room?.roomNumber ?? '' });
-      setCell(allocSheet, `H${r}`, { t: 's', v: benchLabel });
-      setCell(allocSheet, `I${r}`, {
+      setCell(allocSheet, `A${r}`, { t: 'n', f: `IF(AND(C${r}="",D${r}=""),"",ROW()-5)`, v: r - 5 });
+      setCell(allocSheet, `B${r}`, { t: 's', v: stu.symbolNumber ?? '' });
+      setCell(allocSheet, `C${r}`, { t: 's', v: stu.rollNumber });
+      setCell(allocSheet, `D${r}`, { t: 's', v: stu.name });
+      setCell(allocSheet, `E${r}`, { t: 's', v: stu.className });
+      setCell(allocSheet, `F${r}`, { t: 's', v: stu.section ?? '' });
+      setCell(allocSheet, `G${r}`, { t: 's', v: room?.block ?? '' });
+      setCell(allocSheet, `H${r}`, { t: 's', v: room?.roomNumber ?? '' });
+      setCell(allocSheet, `I${r}`, { t: 's', v: benchLabel });
+      setCell(allocSheet, `J${r}`, {
         t: 's',
-        f: `IF(OR(F${r}="",G${r}=""),"",IF(COUNTIFS('Rooms & Capacity'!$A$6:$A$${roomMaxRow},F${r},'Rooms & Capacity'!$B$6:$B$${roomMaxRow},G${r})=0,"Room Not Found",IF(SUMIFS('Rooms & Capacity'!$H$6:$H$${roomMaxRow},'Rooms & Capacity'!$A$6:$A$${roomMaxRow},F${r},'Rooms & Capacity'!$B$6:$B$${roomMaxRow},G${r})<0,"Over Capacity","Valid")))`,
+        f: `IF(OR(G${r}="",H${r}=""),"",IF(COUNTIFS('Rooms & Capacity'!$A$6:$A$${roomMaxRow},G${r},'Rooms & Capacity'!$B$6:$B$${roomMaxRow},H${r})=0,"Room Not Found",IF(SUMIFS('Rooms & Capacity'!$H$6:$H$${roomMaxRow},'Rooms & Capacity'!$A$6:$A$${roomMaxRow},G${r},'Rooms & Capacity'!$B$6:$B$${roomMaxRow},H${r})<0,"Over Capacity","Valid")))`,
         v: room ? 'Valid' : '',
       });
     } else {
-      setCell(allocSheet, `A${r}`, { t: 's', f: `IF(AND(B${r}="",C${r}=""),"",ROW()-5)`, v: '' });
-      setCell(allocSheet, `I${r}`, {
+      setCell(allocSheet, `A${r}`, { t: 's', f: `IF(AND(C${r}="",D${r}=""),"",ROW()-5)`, v: '' });
+      setCell(allocSheet, `J${r}`, {
         t: 's',
-        f: `IF(OR(F${r}="",G${r}=""),"",IF(COUNTIFS('Rooms & Capacity'!$A$6:$A$${roomMaxRow},F${r},'Rooms & Capacity'!$B$6:$B$${roomMaxRow},G${r})=0,"Room Not Found",IF(SUMIFS('Rooms & Capacity'!$H$6:$H$${roomMaxRow},'Rooms & Capacity'!$A$6:$A$${roomMaxRow},F${r},'Rooms & Capacity'!$B$6:$B$${roomMaxRow},G${r})<0,"Over Capacity","Valid")))`,
+        f: `IF(OR(G${r}="",H${r}=""),"",IF(COUNTIFS('Rooms & Capacity'!$A$6:$A$${roomMaxRow},G${r},'Rooms & Capacity'!$B$6:$B$${roomMaxRow},H${r})=0,"Room Not Found",IF(SUMIFS('Rooms & Capacity'!$H$6:$H$${roomMaxRow},'Rooms & Capacity'!$A$6:$A$${roomMaxRow},G${r},'Rooms & Capacity'!$B$6:$B$${roomMaxRow},H${r})<0,"Over Capacity","Valid")))`,
         v: '',
       });
     }
   }
-  updateSheetRange(allocSheet, stuMaxRow, 9);
+  updateSheetRange(allocSheet, stuMaxRow, 10);
   allocSheet['!cols'] = [
     { wch: 7 },
-    { wch: 18 },
+    { wch: 14 },
+    { wch: 14 },
     { wch: 24 },
     { wch: 14 },
     { wch: 10 },
@@ -715,13 +737,13 @@ export function exportExamWorkbook(state: ExamState): void {
       setCell(invigSheet, `D${r}`, { t: 's', v: room.roomNumber });
       setCell(invigSheet, `E${r}`, {
         t: 'n',
-        f: `IF(OR(C${r}="",D${r}=""),"",COUNTIFS('Student Allocation'!$F$6:$F$${stuMaxRow},C${r},'Student Allocation'!$G$6:$G$${stuMaxRow},D${r}))`,
+        f: `IF(OR(C${r}="",D${r}=""),"",COUNTIFS('Student Allocation'!$G$6:$G$${stuMaxRow},C${r},'Student Allocation'!$H$6:$H$${stuMaxRow},D${r}))`,
         v: alloc,
       });
     } else {
       setCell(invigSheet, `E${r}`, {
         t: 's',
-        f: `IF(OR(C${r}="",D${r}=""),"",COUNTIFS('Student Allocation'!$F$6:$F$${stuMaxRow},C${r},'Student Allocation'!$G$6:$G$${stuMaxRow},D${r}))`,
+        f: `IF(OR(C${r}="",D${r}=""),"",COUNTIFS('Student Allocation'!$G$6:$G$${stuMaxRow},C${r},'Student Allocation'!$H$6:$H$${stuMaxRow},D${r}))`,
         v: '',
       });
     }
@@ -775,14 +797,15 @@ export function exportExamWorkbook(state: ExamState): void {
   setCell(slipSheet, 'D6', { t: 's', v: 'Allocated / Capacity [Auto]:' });
   setCell(slipSheet, 'E6', {
     t: 's',
-    f: `IF(OR(B5="",E5=""),"",COUNTIFS('Student Allocation'!$F$6:$F$${stuMaxRow},B5,'Student Allocation'!$G$6:$G$${stuMaxRow},E5)&" / "&SUMIFS('Rooms & Capacity'!$F$6:$F$${roomMaxRow},'Rooms & Capacity'!$A$6:$A$${roomMaxRow},B5,'Rooms & Capacity'!$B$6:$B$${roomMaxRow},E5))`,
+    f: `IF(OR(B5="",E5=""),"",COUNTIFS('Student Allocation'!$G$6:$G$${stuMaxRow},B5,'Student Allocation'!$H$6:$H$${stuMaxRow},E5)&" / "&SUMIFS('Rooms & Capacity'!$F$6:$F$${roomMaxRow},'Rooms & Capacity'!$A$6:$A$${roomMaxRow},B5,'Rooms & Capacity'!$B$6:$B$${roomMaxRow},E5))`,
     v: firstRoom ? `${firstRoomAlloc} / ${firstRoomCap}` : '',
   });
 
   const slipHeaders = [
     'S.N.',
     'Bench / Seat',
-    'Symbol / Roll No.',
+    'Symbol No.',
+    'Roll No.',
     'Student Name',
     'Class / Grade',
     'Answer Sheet No.',
@@ -811,16 +834,18 @@ export function exportExamWorkbook(state: ExamState): void {
         t: 's',
         v: formatBenchSeatLabel(a.benchIndex, a.seatIndex, firstRoom.seatsPerBench),
       });
-      setCell(slipSheet, `C${r}`, { t: 's', v: stu.rollNumber });
-      setCell(slipSheet, `D${r}`, { t: 's', v: stu.name });
-      setCell(slipSheet, `E${r}`, { t: 's', v: stu.className });
+      setCell(slipSheet, `C${r}`, { t: 's', v: stu.symbolNumber ?? '' });
+      setCell(slipSheet, `D${r}`, { t: 's', v: stu.rollNumber });
+      setCell(slipSheet, `E${r}`, { t: 's', v: stu.name });
+      setCell(slipSheet, `F${r}`, { t: 's', v: stu.className });
     }
   }
-  updateSheetRange(slipSheet, 8 + slipRowsCount, 7);
+  updateSheetRange(slipSheet, 8 + slipRowsCount, 8);
   slipSheet['!cols'] = [
     { wch: 18 },
     { wch: 16 },
-    { wch: 18 },
+    { wch: 14 },
+    { wch: 14 },
     { wch: 24 },
     { wch: 16 },
     { wch: 20 },
@@ -851,12 +876,74 @@ export function downloadBlankExcelTemplate(): void {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(roomRows), 'Rooms & Capacity');
 
   const studentRows = [
-    { 'Symbol / Roll No.': '801', 'Student Name': 'Aarav Chaudhary', 'Class / Grade': 'Class 8', Section: 'A' },
-    { 'Symbol / Roll No.': '901', 'Student Name': 'Prakash Dhami', 'Class / Grade': 'Class 9', Section: 'A' },
+    {
+      'Symbol Number': '80001',
+      'Roll Number': '801',
+      'Student Name': 'Aarav Chaudhary',
+      'Class / Grade': 'Class 8',
+      Section: 'A',
+    },
+    {
+      'Symbol Number': '90001',
+      'Roll Number': '901',
+      'Student Name': 'Prakash Dhami',
+      'Class / Grade': 'Class 9',
+      Section: 'A',
+    },
   ];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(studentRows), 'Student Allocation');
 
   XLSX.writeFile(wb, 'Exam_Hall_Blank_Template.xlsx');
+}
+
+const PASTE_HEADER_TOKENS = [
+  'roll',
+  'rollno',
+  'rollnumber',
+  'symbolrollno',
+  'symbolnumber',
+  'symbolno',
+  'studentname',
+  'fullname',
+  'name',
+  'classgrade',
+  'classname',
+];
+
+interface PasteColumnMap {
+  symbol: number;
+  roll: number;
+  name: number;
+  cls: number;
+  section: number;
+  subject: number;
+}
+
+function buildPasteColumnMap(normalized: string[]): PasteColumnMap {
+  const findIdx = (keys: string[], exclude?: string[]): number => {
+    for (const k of keys) {
+      const exact = normalized.findIndex(
+        (h) => h === k && !(exclude ?? []).some((e) => h.includes(e))
+      );
+      if (exact >= 0) return exact;
+    }
+    for (const k of keys) {
+      const loose = normalized.findIndex(
+        (h) => h.includes(k) && !(exclude ?? []).some((e) => h.includes(e))
+      );
+      if (loose >= 0) return loose;
+    }
+    return -1;
+  };
+
+  return {
+    symbol: findIdx(['symbolnumber', 'symbolno', 'symbol'], ['roll']),
+    roll: findIdx(['rollnumber', 'rollno', 'roll', 'regno', 'symbolrollno']),
+    name: findIdx(['studentname', 'name', 'fullname']),
+    cls: findIdx(['classgrade', 'classname', 'class', 'grade']),
+    section: findIdx(['section', 'sec']),
+    subject: findIdx(['subject', 'paper']),
+  };
 }
 
 export function parsePastedStudents(rawText: string): { students: Student[]; skipped: number } {
@@ -865,45 +952,79 @@ export function parsePastedStudents(rawText: string): { students: Student[]; ski
     .map((l) => l.trim())
     .filter(Boolean);
 
+  const splitLine = (line: string): string[] =>
+    line
+      .split(line.includes('\t') ? '\t' : ',')
+      .map((c) => c.trim().replace(/^"|"$/g, ''));
+
+  // The first line may be a header row (e.g. copied from the sample CSV)
+  let columnMap: PasteColumnMap | null = null;
+  let startIdx = 0;
+  if (lines.length > 0) {
+    const firstCols = splitLine(lines[0]);
+    const normalized = firstCols.map(normalizeHeader);
+    if (
+      firstCols.length >= 2 &&
+      normalized.some(
+        (h) => PASTE_HEADER_TOKENS.includes(h) || h.includes('roll') || h.includes('symbol')
+      )
+    ) {
+      const map = buildPasteColumnMap(normalized);
+      if (map.name >= 0 || map.roll >= 0 || map.symbol >= 0) {
+        columnMap = map;
+        startIdx = 1;
+      }
+    }
+  }
+
   const students: Student[] = [];
   let skipped = 0;
 
-  lines.forEach((line, idx) => {
-    const delimiter = line.includes('\t') ? '\t' : ',';
-    const cols = line.split(delimiter).map((c) => c.trim().replace(/^"|"$/g, ''));
-
-    if (
-      idx === 0 &&
-      cols.some((c) =>
-        ['roll', 'rollno', 'rollnumber', 'symbolrollno', 'studentname', 'name'].includes(
-          normalizeHeader(c)
-        )
-      )
-    ) {
-      return;
-    }
+  lines.slice(startIdx).forEach((line, i) => {
+    const idx = i + startIdx;
+    const cols = splitLine(line);
 
     if (cols.length < 2) {
       skipped++;
       return;
     }
 
-    const rollNumber = cols[0];
-    const name = cols[1];
-    const className = cols[2] || 'General';
-    const section = cols[3] || '';
-    const subject = cols[4] || '';
+    const valueAt = (col: number): string => (col >= 0 ? (cols[col] ?? '').trim() : '');
 
-    if (!rollNumber || !name) {
+    let symbolNumber = '';
+    let rollNumber = '';
+    let studentName = '';
+    let className = '';
+    let section = '';
+    let subject = '';
+
+    if (columnMap) {
+      symbolNumber = valueAt(columnMap.symbol);
+      rollNumber = valueAt(columnMap.roll);
+      studentName = valueAt(columnMap.name);
+      className = valueAt(columnMap.cls);
+      section = valueAt(columnMap.section);
+      subject = valueAt(columnMap.subject);
+    } else {
+      // Headerless fallback: Roll Number, Name, Class, Section [, Subject]
+      rollNumber = cols[0];
+      studentName = cols[1];
+      className = cols[2] || 'General';
+      section = cols[3] || '';
+      subject = cols[4] || '';
+    }
+
+    if (!studentName || (!rollNumber && !symbolNumber)) {
       skipped++;
       return;
     }
 
     students.push({
       id: `stu-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
-      rollNumber,
-      name,
-      className,
+      rollNumber: rollNumber || symbolNumber,
+      ...(symbolNumber ? { symbolNumber } : {}),
+      name: studentName,
+      className: className || 'General',
       ...(section ? { section } : {}),
       ...(subject ? { subject } : {}),
     });
@@ -1029,7 +1150,7 @@ export async function importStudentsFromFile(file: File): Promise<Student[]> {
 
   if (parsed.length === 0) {
     throw new Error(
-      'No valid students found. Expected columns: Roll Number, Student Name, Class / Grade, Section (optional).'
+      'No valid students found. Expected columns: Symbol Number, Roll Number, Student Name, Class / Grade, Section (optional).'
     );
   }
   return parsed;
@@ -1037,11 +1158,11 @@ export async function importStudentsFromFile(file: File): Promise<Student[]> {
 
 export function downloadSampleStudentsCsv(): void {
   const csv = [
-    'Symbol / Roll No.,Student Name,Class / Grade,Section',
-    '801,Aarav Chaudhary,Class 8,A',
-    '802,Binita Rana,Class 8,A',
-    '901,Prakash Dhami,Class 9,A',
-    '1001,Anil Tamang,Class 10,A',
+    'Symbol Number,Roll Number,Student Name,Class / Grade,Section',
+    '80001,801,Aarav Chaudhary,Class 8,A',
+    '80002,802,Binita Rana,Class 8,A',
+    '90001,901,Prakash Dhami,Class 9,A',
+    '100001,1001,Anil Tamang,Class 10,A',
   ].join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);

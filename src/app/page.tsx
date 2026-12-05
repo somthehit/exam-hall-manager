@@ -16,10 +16,11 @@ import { StudentsTab } from '@/components/StudentsTab';
 import { SeatingMapTab } from '@/components/SeatingMapTab';
 import { PrintSlipTab } from '@/components/PrintSlipTab';
 import {
-  ArrangementStrategy,
+  ArrangementRules,
   ExamMeta,
   ExamState,
   Room,
+  RulePreset,
   Student,
 } from '@/types/exam';
 import {
@@ -80,18 +81,32 @@ export default function ExamHallPage() {
     }));
   };
 
-  const handleRunAutoArrange = (strategy: ArrangementStrategy) => {
-    const result = runAutoArrangement(state.rooms, state.students, strategy);
+  const handleUpdateRules = (
+    rules: ArrangementRules | ((prev: ArrangementRules) => ArrangementRules)
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      rules: typeof rules === 'function' ? rules(prev.rules) : rules,
+    }));
+  };
+
+  const handleUpdateRulePresets = (rulePresets: RulePreset[]) => {
+    setState((prev) => ({ ...prev, rulePresets }));
+  };
+
+  const handleRunAutoArrange = (rules: ArrangementRules) => {
+    const result = runAutoArrangement(state.rooms, state.students, rules);
     setState((prev) => ({
       ...prev,
       assignments: result.assignments,
-      lastStrategy: strategy,
+      lastStrategy: rules.strategy,
+      rules,
       lastArrangedAt: result.generatedAt,
     }));
 
     if (result.unassignedCount > 0) {
       toast.warning(
-        `Seated ${result.assignedCount} students. ${result.unassignedCount} unassigned due to capacity limits.`
+        `Seated ${result.assignedCount} students. ${result.unassignedCount} unassigned (capacity limits or excluded classes).`
       );
     } else if (result.adjacentSameClassWarnings > 0) {
       toast.success(
@@ -194,6 +209,8 @@ export default function ExamHallPage() {
               state={state}
               onUpdateMeta={handleUpdateMeta}
               onRunAutoArrange={handleRunAutoArrange}
+              onUpdateRules={handleUpdateRules}
+              onUpdateRulePresets={handleUpdateRulePresets}
               onClearAssignments={handleClearAssignments}
               onNavigateTab={setActiveTab}
             />
@@ -215,8 +232,9 @@ export default function ExamHallPage() {
               rooms={state.rooms}
               students={state.students}
               assignments={state.assignments}
+              meta={state.meta}
               onSwapSeats={handleSwapSeats}
-              onRunQuickArrange={() => handleRunAutoArrange(state.lastStrategy)}
+              onRunQuickArrange={() => handleRunAutoArrange(state.rules)}
             />
           </TabsContent>
 

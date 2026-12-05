@@ -1,6 +1,18 @@
-import { ExamState, Room, Student, ExamMeta } from '@/types/exam';
+import { ArrangementRules, ExamState, Room, Student, ExamMeta } from '@/types/exam';
 
 const STORAGE_KEY = 'exam_hall_management_state_v1';
+
+export const DEFAULT_ARRANGEMENT_RULES: ArrangementRules = {
+  strategy: 'interleaved',
+  orderBy: 'roll',
+  rollOrder: 'ascending',
+  separationMode: 'different_class_bench',
+  fillMode: 'pack_rooms',
+  seatDirection: 'left_to_right',
+  roomMixMode: 'grouped_classes',
+  blockClassPins: {},
+  excludedClasses: [],
+};
 
 export interface StorageAdapter {
   load(): ExamState | null;
@@ -95,13 +107,19 @@ export function createSampleStudents(): Student[] {
     ['1010', 'Pabitra Kathayat', 'Class 10', 'B'],
   ];
 
-  return sampleData.map(([rollNumber, name, className, section]) => ({
-    id: `stu-${rollNumber}`,
-    rollNumber,
-    name,
-    className,
-    section,
-  }));
+  return sampleData.map(([rollNumber, name, className, section]) => {
+    // Board-style symbol number, kept separate from the class roll number
+    const classNo = className.match(/\d+/)?.[0] ?? '0';
+    const symbolNumber = `${classNo}${rollNumber.padStart(4, '0')}`;
+    return {
+      id: `stu-${rollNumber}`,
+      rollNumber,
+      symbolNumber,
+      name,
+      className,
+      section,
+    };
+  });
 }
 
 export function createDefaultExamState(): ExamState {
@@ -111,6 +129,8 @@ export function createDefaultExamState(): ExamState {
     students: createSampleStudents(),
     assignments: [],
     lastStrategy: 'interleaved',
+    rules: { ...DEFAULT_ARRANGEMENT_RULES },
+    rulePresets: [],
     lastArrangedAt: null,
   };
 }
@@ -130,6 +150,8 @@ export function createEmptyExamState(): ExamState {
     students: [],
     assignments: [],
     lastStrategy: 'interleaved',
+    rules: { ...DEFAULT_ARRANGEMENT_RULES },
+    rulePresets: [],
     lastArrangedAt: null,
   };
 }
@@ -148,6 +170,12 @@ class LocalStorageAdapter implements StorageAdapter {
         students: Array.isArray(parsed.students) ? parsed.students : [],
         assignments: Array.isArray(parsed.assignments) ? parsed.assignments : [],
         lastStrategy: parsed.lastStrategy ?? 'interleaved',
+        rules: {
+          ...DEFAULT_ARRANGEMENT_RULES,
+          ...(parsed.rules ?? {}),
+          strategy: parsed.rules?.strategy ?? parsed.lastStrategy ?? 'interleaved',
+        },
+        rulePresets: Array.isArray(parsed.rulePresets) ? parsed.rulePresets : [],
         lastArrangedAt: parsed.lastArrangedAt ?? null,
       };
     } catch {

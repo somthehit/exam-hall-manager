@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import {
-  AlertTriangle,
   ArrowLeftRight,
+  Boxes,
   LayoutGrid,
+  Printer,
   Search,
   Sparkles,
   X,
@@ -12,28 +14,39 @@ import {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
 } from '@/components/ui/select';
-import { Room, SeatAssignment, Student } from '@/types/exam';
+import { ExamMeta, Room, SeatAssignment, Student } from '@/types/exam';
 import {
   formatBenchSeatLabel,
-  getClassColor,
   getRoomCapacity,
-  getSeatPositionName,
   sortRoomsDeterministically,
 } from '@/lib/seatingEngine';
+import { buildBenches, RoomChart } from '@/components/RoomChart';
 import { toast } from 'sonner';
+
+// Three.js touches window/document, so load the 3D room only in the browser.
+const Room3DView = dynamic(
+  () => import('@/components/Room3DView').then((mod) => mod.Room3DView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-[560px] w-full items-center justify-center rounded-xl border bg-muted/30 text-sm text-muted-foreground sm:h-[640px]">
+        Loading interactive 3D room…
+      </div>
+    ),
+  }
+);
 
 interface SeatingMapTabProps {
   rooms: Room[];
   students: Student[];
   assignments: SeatAssignment[];
+  meta: ExamMeta;
   onSwapSeats: (seatIdA: string, seatIdB: string) => void;
   onRunQuickArrange: () => void;
 }
@@ -42,6 +55,7 @@ export function SeatingMapTab({
   rooms,
   students,
   assignments,
+  meta,
   onSwapSeats,
   onRunQuickArrange,
 }: SeatingMapTabProps) {
@@ -55,6 +69,8 @@ export function SeatingMapTab({
   );
   const [selectedSeatId, setSelectedSeatId] = useState<string | null>(null);
   const [finderQuery, setFinderQuery] = useState('');
+  const [printScope, setPrintScope] = useState<'current' | 'all' | null>(null);
+  const [viewMode, setViewMode] = useState<'2d' | '3d'>('2d');
 
   // Ensure selectedRoomId stays valid
   const currentRoom = useMemo(() => {
@@ -86,6 +102,7 @@ export function SeatingMapTab({
       if (!stu || !room) continue;
       if (
         stu.rollNumber.toLowerCase().includes(q) ||
+        (stu.symbolNumber ?? '').toLowerCase().includes(q) ||
         stu.name.toLowerCase().includes(q)
       ) {
         matches.push({ assignment: a, student: stu, room });
@@ -99,27 +116,42 @@ export function SeatingMapTab({
     [finderMatches]
   );
 
+  // First search hit inside the selected room — the 3D camera flies to it.
+  const focusSeatId = useMemo(() => {
+    if (!currentRoom) return null;
+    const hit = finderMatches.find((m) => m.room.id === currentRoom.id);
+    return hit?.assignment.id ?? null;
+  }, [finderMatches, currentRoom]);
+
   const roomAssignments = useMemo(() => {
     if (!currentRoom) return [];
     return assignments.filter((a) => a.roomId === currentRoom.id);
   }, [assignments, currentRoom]);
 
-  // Group roomAssignments by benchIndex
-  const benches = useMemo(() => {
-    if (!currentRoom) return [];
-    const map = new Map<number, SeatAssignment[]>();
-    for (let b = 1; b <= currentRoom.benches; b++) {
-      map.set(b, []);
-    }
-    for (const a of roomAssignments) {
-      const list = map.get(a.benchIndex);
-      if (list) list.push(a);
-    }
-    return Array.from(map.entries()).map(([benchIndex, seats]) => ({
-      benchIndex,
-      seats: seats.sort((x, y) => x.seatIndex - y.seatIndex),
-    }));
-  }, [currentRoom, roomAssignments]);
+  const benches = useMemo(
+    () => (currentRoom ? buildBenches(currentRoom, roomAssignments) : []),
+    [currentRoom, roomAssignments]
+  );
+
+  // Every room that actually has students — used by "Print All Rooms".
+  const roomsWithSeats = useMemo(() => {
+    const roomIds = new Set(
+      assignments.filter((a) => a.studentId !== null).map((a) => a.roomId)
+    );
+    return activeRooms.filter((r) => roomIds.has(r.id));
+  }, [activeRooms, assignments]);
+
+  // Trigger the browser print dialog once the print layout has rendered.
+  React.useEffect(() => {
+    if (!printScope) return;
+    const reset = () => setPrintScope(null);
+    window.addEventListener('afterprint', reset);
+    const timer = window.setTimeout(() => window.print(), 60);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('afterprint', reset);
+    };
+  }, [printScope]);
 
   const handleSeatClick = (seatId: string) => {
     if (!selectedSeatId) {
@@ -175,8 +207,8 @@ export function SeatingMapTab({
   return (
     <div className="space-y-4">
       {/* Controls & Roll/Name Finder */}
-      <Card>
-        <CardHeader className="pb-3">
+      <Card className="print:border-0 print:shadow-none">
+        <CardHeader className="pb-3 print:hidden">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
@@ -184,7 +216,8 @@ export function SeatingMapTab({
                 Visual Seating Map
               </CardTitle>
               <CardDescription>
-                Click any two seats (even across rooms) to swap students.
+                Click any two seats (even across rooms) to swap students — in the flat chart or the
+                interactive 3D room.
               </CardDescription>
             </div>
 
@@ -194,7 +227,7 @@ export function SeatingMapTab({
                 <Input
                   value={finderQuery}
                   onChange={(e) => setFinderQuery(e.target.value)}
-                  placeholder="Find Roll No or Name..."
+                  placeholder="Find Symbol No, Roll No or Name..."
                   className="pl-9 pr-8 h-9"
                 />
                 {finderQuery && (
@@ -215,7 +248,11 @@ export function SeatingMapTab({
                 }}
               >
                 <SelectTrigger className="w-full sm:w-[230px] h-9">
-                  <SelectValue placeholder="Select Room" />
+                  <span className="flex flex-1 items-center text-left line-clamp-1">
+                    {currentRoom
+                      ? `${currentRoom.block} • ${currentRoom.roomNumber} (${roomAssignments.filter((a) => a.studentId !== null).length}/${getRoomCapacity(currentRoom)})`
+                      : 'Select Room'}
+                  </span>
                 </SelectTrigger>
                 <SelectContent>
                   {activeRooms.map((r) => {
@@ -230,6 +267,53 @@ export function SeatingMapTab({
                   })}
                 </SelectContent>
               </Select>
+
+              <div className="inline-flex h-9 items-center rounded-lg border bg-muted/50 p-0.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={viewMode === '2d' ? 'default' : 'ghost'}
+                  className="h-8 px-2.5 text-xs"
+                  onClick={() => setViewMode('2d')}
+                  aria-pressed={viewMode === '2d'}
+                >
+                  <LayoutGrid className="h-3.5 w-3.5 mr-1.5" />
+                  2D Map
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={viewMode === '3d' ? 'default' : 'ghost'}
+                  className="h-8 px-2.5 text-xs"
+                  onClick={() => setViewMode('3d')}
+                  aria-pressed={viewMode === '3d'}
+                >
+                  <Boxes className="h-3.5 w-3.5 mr-1.5" />
+                  3D Room
+                </Button>
+              </div>
+
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9"
+                  onClick={() => setPrintScope('current')}
+                  disabled={!currentRoom}
+                >
+                  <Printer className="h-4 w-4 mr-1.5" />
+                  Print This Room
+                </Button>
+                <Button
+                  size="sm"
+                  className="h-9"
+                  onClick={() => setPrintScope('all')}
+                  disabled={roomsWithSeats.length === 0}
+                >
+                  <Printer className="h-4 w-4 mr-1.5" />
+                  Print All Rooms
+                </Button>
+              </div>
             </div>
           </div>
 
@@ -293,128 +377,55 @@ export function SeatingMapTab({
           )}
         </CardHeader>
 
-        <CardContent className="space-y-4">
-          {/* Class Color Legend */}
-          {allClasses.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-muted-foreground font-medium">Legend:</span>
-              {allClasses.map((cls) => {
-                const c = getClassColor(cls, allClasses);
-                return (
-                  <Badge key={cls} variant="outline" className={c.badge}>
-                    <span className={`h-2 w-2 rounded-full ${c.dot} mr-1.5`} />
-                    {cls}
-                  </Badge>
-                );
-              })}
+        <CardContent className="space-y-4 print:space-y-0 print:p-0">
+          {currentRoom && printScope !== 'all' && (
+            <div className={viewMode === '3d' ? 'hidden print:block' : ''}>
+              <RoomChart
+                room={currentRoom}
+                benches={benches}
+                studentMap={studentMap}
+                allClasses={allClasses}
+                meta={meta}
+                selectedSeatId={selectedSeatId}
+                matchedSeatIds={matchedSeatIds}
+                onSeatClick={handleSeatClick}
+              />
             </div>
           )}
 
-          {/* Classroom Front / Invigilator Desk Indicator */}
-          {currentRoom && (
-            <div className="space-y-4">
-              <div className="rounded-md bg-muted/70 border py-2 text-center text-xs font-semibold tracking-wider uppercase text-muted-foreground">
-                Whiteboard / Invigilator Desk — {currentRoom.block} • Room {currentRoom.roomNumber} ({currentRoom.floor})
-              </div>
+          {/* Interactive Three.js room — shares the exact same selection state as 2D */}
+          {currentRoom && viewMode === '3d' && (
+            <div className="print:hidden">
+              <Room3DView
+                key={currentRoom.id}
+                room={currentRoom}
+                benches={benches}
+                studentMap={studentMap}
+                allClasses={allClasses}
+                meta={meta}
+                selectedSeatId={selectedSeatId}
+                matchedSeatIds={matchedSeatIds}
+                focusSeatId={focusSeatId}
+                onSeatClick={handleSeatClick}
+                onPrintRoom={() => setPrintScope('current')}
+              />
+            </div>
+          )}
 
-              {/* Bench Grid */}
-              <div
-                className="grid gap-3"
-                style={{
-                  gridTemplateColumns: `repeat(${Math.max(1, currentRoom.columns)}, minmax(0, 1fr))`,
-                }}
-              >
-                {benches.map(({ benchIndex, seats }) => {
-                  const benchClasses = seats
-                    .map((s) => (s.studentId ? studentMap.get(s.studentId)?.className : null))
-                    .filter((c): c is string => Boolean(c));
-                  const hasSameClassNeighbor =
-                    benchClasses.length >= 2 &&
-                    new Set(benchClasses).size < benchClasses.length;
-
-                  return (
-                    <div
-                      key={benchIndex}
-                      className={`rounded-xl border p-2.5 bg-card shadow-xs ${
-                        hasSameClassNeighbor ? 'border-amber-400 ring-1 ring-amber-300/60' : ''
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-[11px] font-semibold text-muted-foreground">
-                          Bench {benchIndex}
-                        </span>
-                        {hasSameClassNeighbor && (
-                          <span
-                            className="inline-flex items-center gap-1 text-[10px] font-medium text-amber-700"
-                            title="Same-class students sitting on the same bench"
-                          >
-                            <AlertTriangle className="h-3 w-3" />
-                            Same Class
-                          </span>
-                        )}
-                      </div>
-
-                      <div
-                        className="grid gap-2"
-                        style={{
-                          gridTemplateColumns: `repeat(${currentRoom.seatsPerBench}, minmax(0, 1fr))`,
-                        }}
-                      >
-                        {seats.map((seat) => {
-                          const stu = seat.studentId ? studentMap.get(seat.studentId) : null;
-                          const isSelected = selectedSeatId === seat.id;
-                          const isMatched = matchedSeatIds.has(seat.id);
-                          const color = stu ? getClassColor(stu.className, allClasses) : null;
-
-                          return (
-                            <button
-                              key={seat.id}
-                              type="button"
-                              onClick={() => handleSeatClick(seat.id)}
-                              className={`text-left rounded-lg border p-2 transition-all cursor-pointer min-h-[68px] flex flex-col justify-between ${
-                                stu && color
-                                  ? `${color.bg} ${color.border} ${color.text}`
-                                  : 'bg-muted/30 border-dashed border-muted-foreground/30 text-muted-foreground'
-                              } ${
-                                isSelected
-                                  ? 'ring-2 ring-primary ring-offset-1 scale-[1.02]'
-                                  : 'hover:brightness-95'
-                              } ${
-                                isMatched ? 'ring-2 ring-rose-500 ring-offset-1' : ''
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-1 w-full">
-                                <span className="text-[10px] font-mono opacity-70">
-                                  {getSeatPositionName(seat.seatIndex, currentRoom.seatsPerBench)}
-                                </span>
-                                {stu && (
-                                  <span className="text-[10px] font-semibold truncate">
-                                    {stu.className}
-                                  </span>
-                                )}
-                              </div>
-                              {stu ? (
-                                <div className="mt-1">
-                                  <div className="text-xs font-bold font-mono leading-tight">
-                                    {stu.rollNumber}
-                                  </div>
-                                  <div className="text-[11px] font-medium truncate leading-tight mt-0.5">
-                                    {stu.name}
-                                  </div>
-                                </div>
-                              ) : (
-                                <div className="text-[11px] italic text-center my-auto">
-                                  Empty
-                                </div>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+          {/* Print-only: one chart per room with students, each on its own page */}
+          {printScope === 'all' && (
+            <div className="hidden print:block">
+              {roomsWithSeats.map((room, idx) => (
+                <RoomChart
+                  key={room.id}
+                  room={room}
+                  benches={buildBenches(room, assignments)}
+                  studentMap={studentMap}
+                  allClasses={allClasses}
+                  meta={meta}
+                  printPageBreak={idx < roomsWithSeats.length - 1}
+                />
+              ))}
             </div>
           )}
         </CardContent>

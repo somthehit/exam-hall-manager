@@ -19,6 +19,8 @@
 
 # production
 /build
+/students_list
+
 
 # misc
 .DS_Store
