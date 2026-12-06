@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Check, ClipboardList, DoorOpen, FileCheck2, LayoutGrid, Printer, X } from 'lucide-react';
+import { Check, ClipboardList, DoorOpen, FileCheck2, LayoutGrid, Printer, ShieldCheck, X } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -19,13 +19,15 @@ import {
   sortRoomsDeterministically,
 } from '@/lib/seatingEngine';
 import { buildBenches, RoomChart } from '@/components/RoomChart';
+import { sortExamDays } from '@/lib/guardEngine';
+import { convertAdToBs, normalizeAdDate } from '@/lib/nepaliDate';
 import { toast } from 'sonner';
 
 interface PrintSlipTabProps {
   state: ExamState;
 }
 
-type PrintMode = 'attendance' | 'door_chart' | 'visual_map' | 'master_summary';
+type PrintMode = 'attendance' | 'door_chart' | 'visual_map' | 'master_summary' | 'guard_duty';
 
 type ColumnKey =
   | 'sn'
@@ -82,6 +84,7 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
   );
 
   const [selectedRoomId, setSelectedRoomId] = useState<string>('ALL');
+  const [selectedGuardDayId, setSelectedGuardDayId] = useState<string>('ALL');
   const [printMode, setPrintMode] = useState<PrintMode>('attendance');
   const [visibleColumns, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
     DEFAULT_VISIBLE_COLUMNS
@@ -247,11 +250,28 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
     return { rows, classCounts: Array.from(classCounts.entries()) };
   };
 
-  if (state.assignments.length === 0) {
+  const sortedExamDays = useMemo(
+    () => sortExamDays(state.examDays ?? []),
+    [state.examDays]
+  );
+  const staffMap = useMemo(
+    () => new Map((state.staff ?? []).map((s) => [s.id, s])),
+    [state.staff]
+  );
+  const roomMap = useMemo(
+    () => new Map(state.rooms.map((r) => [r.id, r])),
+    [state.rooms]
+  );
+  const guardDaysToPrint = useMemo(() => {
+    if (selectedGuardDayId === 'ALL') return sortedExamDays;
+    return sortedExamDays.filter((d) => d.id === selectedGuardDayId);
+  }, [sortedExamDays, selectedGuardDayId]);
+
+  if (state.assignments.length === 0 && (state.guardAssignments ?? []).length === 0) {
     return (
       <Card className="print:hidden">
         <CardContent className="py-12 text-center text-sm text-muted-foreground">
-          No seating plan generated yet. Run Auto-Arrange from the Dashboard first to generate printable A4 room slips.
+          No seating plan or guard duty roster generated yet. Run Auto-Arrange from the Dashboard or Guard Duty tab first.
         </CardContent>
       </Card>
     );
@@ -325,9 +345,52 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
                 <ClipboardList className="h-3.5 w-3.5 mr-1.5" />
                 Master Summary
               </Button>
+              <Button
+                type="button"
+                variant={printMode === 'guard_duty' ? 'default' : 'ghost'}
+                size="sm"
+                className="h-8 flex-1 text-xs sm:flex-none"
+                onClick={() => setPrintMode('guard_duty')}
+              >
+                <ShieldCheck className="h-3.5 w-3.5 mr-1.5" />
+                Guard Duty Cards
+              </Button>
             </div>
 
-            {printMode !== 'master_summary' ? (
+            {printMode === 'guard_duty' ? (
+              <Select
+                value={selectedGuardDayId}
+                onValueChange={(v) => {
+                  if (v) setSelectedGuardDayId(v);
+                }}
+              >
+                <SelectTrigger className="w-full h-9 sm:w-[260px]">
+                  <span className="flex flex-1 items-center text-left line-clamp-1">
+                    {selectedGuardDayId === 'ALL'
+                      ? `All Exam Days (${sortedExamDays.length})`
+                      : (() => {
+                          const d = sortedExamDays.find((x) => x.id === selectedGuardDayId);
+                          if (!d) return 'Select Exam Day';
+                          const adStr = normalizeAdDate(d.dateAD);
+                          const bsStr = d.dateBS || convertAdToBs(adStr);
+                          return `${bsStr || adStr} • ${d.shift}`;
+                        })()}
+                  </span>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All Exam Days ({sortedExamDays.length})</SelectItem>
+                  {sortedExamDays.map((d) => {
+                    const adStr = normalizeAdDate(d.dateAD);
+                    const bsStr = d.dateBS || convertAdToBs(adStr);
+                    return (
+                      <SelectItem key={d.id} value={d.id}>
+                        {bsStr || adStr} • {d.shift}
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+            ) : printMode !== 'master_summary' ? (
               <Select
                 value={selectedRoomId}
                 onValueChange={(v) => {
@@ -588,6 +651,162 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
             <div className="text-center pt-6 border-t border-black w-48">Exam Controller</div>
           </div>
         </section>
+      ) : printMode === 'guard_duty' ? (
+        <div className="space-y-8 print:space-y-0">
+          {(state.guardAssignments ?? []).length === 0 ? (
+            <Card className="print:hidden">
+              <CardContent className="py-12 text-center text-sm text-muted-foreground">
+                No guard duty assignments generated yet. Go to the Guard Duty tab and click Auto-Assign Guard Duty.
+              </CardContent>
+            </Card>
+          ) : (
+            guardDaysToPrint.map((day, dayIdx) => {
+              const dayGuards = (state.guardAssignments ?? []).filter(
+                (ga) => ga.scheduleDayId === day.id
+              );
+              if (dayGuards.length === 0) return null;
+
+              const adStr = normalizeAdDate(day.dateAD);
+              const bsStr = day.dateBS || convertAdToBs(adStr);
+
+              // Build individual duty cards (one per assigned guard slot)
+              const cards: {
+                id: string;
+                staffName: string;
+                designation?: string;
+                phone?: string;
+                role: string;
+                block: string;
+                roomNo: string;
+                floor: string;
+                seated: number;
+                capacity: number;
+              }[] = [];
+
+              for (const ga of dayGuards) {
+                const room = roomMap.get(ga.roomId);
+                const seated = state.assignments.filter(
+                  (a) => a.roomId === ga.roomId && a.studentId !== null
+                ).length;
+                const capacity = room ? getRoomCapacity(room) : 0;
+
+                if (ga.primaryStaffId) {
+                  const s = staffMap.get(ga.primaryStaffId);
+                  if (s) {
+                    cards.push({
+                      id: `${ga.id}-p`,
+                      staffName: s.name,
+                      designation: s.designation,
+                      phone: s.phone,
+                      role: 'Primary Invigilator',
+                      block: ga.block,
+                      roomNo: ga.roomNo,
+                      floor: room?.floor ?? '',
+                      seated,
+                      capacity,
+                    });
+                  }
+                }
+                if (ga.assistantStaffId) {
+                  const s = staffMap.get(ga.assistantStaffId);
+                  if (s) {
+                    cards.push({
+                      id: `${ga.id}-a`,
+                      staffName: s.name,
+                      designation: s.designation,
+                      phone: s.phone,
+                      role: 'Assistant Invigilator',
+                      block: ga.block,
+                      roomNo: ga.roomNo,
+                      floor: room?.floor ?? '',
+                      seated,
+                      capacity,
+                    });
+                  }
+                }
+              }
+
+              return (
+                <section
+                  key={day.id}
+                  className={`bg-white text-black border rounded-xl p-6 sm:p-8 shadow-sm print:shadow-none print:border-0 print:rounded-none print:p-0 ${
+                    dayIdx < guardDaysToPrint.length - 1 ? 'print:break-after-page' : ''
+                  }`}
+                >
+                  <div className="border-b-2 border-black pb-2.5 mb-4 text-center">
+                    <h2 className="text-base font-bold uppercase tracking-wide">
+                      {state.meta.institutionName || 'Examination Hall Management'}
+                    </h2>
+                    <p className="text-xs font-semibold mt-0.5">
+                      {state.meta.examTitle || 'Examination'} — Invigilator Guard Duty Cards
+                    </p>
+                    <p className="text-xs mt-1">
+                      <strong>Date:</strong> {bsStr || adStr}
+                      {bsStr && adStr ? ` (${adStr})` : ''} &nbsp;|&nbsp;{' '}
+                      <strong>Shift:</strong> {day.shift}
+                      {day.subject ? ` | Subject: ${day.subject}` : ''}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 print:grid-cols-2 print:gap-3">
+                    {cards.map((card) => (
+                      <div
+                        key={card.id}
+                        className="border-2 border-black rounded-lg p-3.5 text-xs break-inside-avoid flex flex-col justify-between space-y-2.5"
+                      >
+                        <div className="flex items-start justify-between border-b border-neutral-400 pb-1.5 gap-2">
+                          <div>
+                            <div className="font-bold text-sm">{card.staffName}</div>
+                            {card.designation && (
+                              <div className="text-[11px] text-neutral-600">
+                                {card.designation}
+                              </div>
+                            )}
+                          </div>
+                          <span className="border border-black px-2 py-0.5 rounded font-semibold text-[10px] uppercase shrink-0">
+                            {card.role}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-y-1 gap-x-2 text-[11px]">
+                          <div>
+                            <strong>Block:</strong> {card.block}
+                          </div>
+                          <div>
+                            <strong>Room No.:</strong>{' '}
+                            <span className="font-bold text-xs">{card.roomNo}</span>
+                            {card.floor ? ` (${card.floor})` : ''}
+                          </div>
+                          <div>
+                            <strong>Date:</strong> {bsStr || adStr}
+                          </div>
+                          <div>
+                            <strong>Shift:</strong> {day.shift}
+                          </div>
+                          <div>
+                            <strong>Students:</strong> {card.seated} / {card.capacity}
+                          </div>
+                          <div>
+                            <strong>Phone:</strong> {card.phone || '—'}
+                          </div>
+                        </div>
+
+                        <div className="pt-3 flex items-end justify-between text-[10px] border-t border-dotted border-neutral-400">
+                          <span className="text-neutral-600">
+                            Report 15 mins before exam
+                          </span>
+                          <span className="border-t border-black pt-0.5 w-32 text-center">
+                            Exam Superintendent
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              );
+            })
+          )}
+        </div>
       ) : (
       <div className="space-y-8 print:space-y-0">
         {(printMode === 'visual_map' ? roomsWithStudents : roomsToPrint).map((room, roomIdx) => {

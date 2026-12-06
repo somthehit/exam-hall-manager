@@ -68,7 +68,7 @@ export function HeaderBar({
             <GraduationCap className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0">
               <h1 className="text-base sm:text-lg font-bold tracking-tight truncate">
                 Exam Hall &amp; Auto-Seat Manager
               </h1>
@@ -84,7 +84,7 @@ export function HeaderBar({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0">
           <input
             ref={fileInputRef}
             type="file"

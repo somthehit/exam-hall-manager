@@ -229,13 +229,13 @@ export default function ExamHallPage() {
         onClearAll={handleClearAll}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 print:p-0 print:max-w-none">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-4 pb-6 print:p-0 print:max-w-none">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
           <div
             className="sticky z-20 -mx-4 px-4 py-2 sm:-mx-6 sm:px-6 bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70 print:hidden"
             style={{ top: 'var(--app-header-height, 5rem)' }}
           >
-            <TabsList className="grid w-full grid-cols-6 lg:w-auto lg:inline-flex">
+            <TabsList className="grid w-full grid-cols-3 sm:grid-cols-6 h-auto p-1.5 gap-1.5">
               <TabsTrigger value="dashboard" className="gap-1.5">
                 <LayoutDashboard className="h-4 w-4" />
                 <span className="hidden sm:inline">Dashboard</span>
