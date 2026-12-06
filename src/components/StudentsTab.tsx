@@ -3,9 +3,13 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowDown,
+  ArrowUp,
   ClipboardPaste,
   Download,
+  Edit2,
   Plus,
+  RotateCcw,
   Search,
   Trash2,
   Upload,
@@ -47,7 +51,7 @@ import {
   importStudentsFromFile,
   parsePastedStudents,
 } from '@/lib/excelIO';
-import { getClassColor, sortStudentsDeterministically } from '@/lib/seatingEngine';
+import { getClassColor } from '@/lib/seatingEngine';
 import { toast } from 'sonner';
 
 interface StudentsTabProps {
@@ -58,6 +62,8 @@ interface StudentsTabProps {
 export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
   const [search, setSearch] = useState('');
   const [classFilter, setClassFilter] = useState('ALL');
+  const [sectionFilter, setSectionFilter] = useState('ALL');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
 
   // Single add form
   const [symbolNumber, setSymbolNumber] = useState('');
@@ -72,11 +78,52 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
   const [pasteText, setPasteText] = useState('');
   const [replaceExisting, setReplaceExisting] = useState(false);
 
+  // Edit student dialog
+  const [editOpen, setEditOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState({
+    symbolNumber: '',
+    rollNumber: '',
+    name: '',
+    className: '',
+    section: '',
+  });
+
   const allClasses = useMemo(() => {
     return Array.from(new Set(students.map((s) => s.className))).sort((a, b) =>
       a.localeCompare(b, undefined, { numeric: true })
     );
   }, [students]);
+
+  const availableSections = useMemo(() => {
+    const scoped =
+      classFilter === 'ALL'
+        ? students
+        : students.filter((s) => s.className === classFilter);
+    return Array.from(
+      new Set(
+        scoped
+          .map((s) => (s.section ?? '').trim())
+          .filter((sec) => sec.length > 0)
+      )
+    ).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+  }, [students, classFilter]);
+
+  const handleClassFilterChange = (nextClass: string) => {
+    setClassFilter(nextClass);
+    if (sectionFilter !== 'ALL') {
+      const scoped =
+        nextClass === 'ALL'
+          ? students
+          : students.filter((s) => s.className === nextClass);
+      const validSections = new Set(
+        scoped.map((s) => (s.section ?? '').trim()).filter(Boolean)
+      );
+      if (!validSections.has(sectionFilter)) {
+        setSectionFilter('ALL');
+      }
+    }
+  };
 
   // Detect duplicate roll numbers
   const duplicateRolls = useMemo(() => {
@@ -92,10 +139,13 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
     );
   }, [students]);
 
-  const filteredStudents = useMemo(() => {
+  const filteredAndSortedStudents = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return sortStudentsDeterministically(students).filter((s) => {
+    const filtered = students.filter((s) => {
       if (classFilter !== 'ALL' && s.className !== classFilter) return false;
+      if (sectionFilter !== 'ALL' && (s.section ?? '').trim() !== sectionFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         s.rollNumber.toLowerCase().includes(q) ||
@@ -105,7 +155,24 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
         (s.section ?? '').toLowerCase().includes(q)
       );
     });
-  }, [students, search, classFilter]);
+
+    return [...filtered].sort((a, b) => {
+      const cmp = String(a.rollNumber).localeCompare(String(b.rollNumber), undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      });
+      return sortOrder === 'asc' ? cmp : -cmp;
+    });
+  }, [students, search, classFilter, sectionFilter, sortOrder]);
+
+  const hasActiveFilters =
+    search.trim().length > 0 || classFilter !== 'ALL' || sectionFilter !== 'ALL';
+
+  const handleResetFilters = () => {
+    setSearch('');
+    setClassFilter('ALL');
+    setSectionFilter('ALL');
+  };
 
   const handleSingleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -204,6 +271,62 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
 
   const deleteStudent = (id: string) => {
     onSaveStudents(students.filter((s) => s.id !== id));
+  };
+
+  const openEditStudent = (stu: Student) => {
+    setEditingId(stu.id);
+    setEditForm({
+      symbolNumber: stu.symbolNumber ?? '',
+      rollNumber: stu.rollNumber,
+      name: stu.name,
+      className: stu.className,
+      section: stu.section ?? '',
+    });
+    setEditOpen(true);
+  };
+
+  const handleSaveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingId) return;
+    const sym = editForm.symbolNumber.trim();
+    const r = editForm.rollNumber.trim();
+    const n = editForm.name.trim();
+    const c = editForm.className.trim() || 'General';
+    const sec = editForm.section.trim();
+
+    if (!r || !n) {
+      toast.error('Roll Number and Student Name are required.');
+      return;
+    }
+
+    if (
+      students.some(
+        (s) => s.id !== editingId && s.rollNumber.trim().toLowerCase() === r.toLowerCase()
+      )
+    ) {
+      toast.error(`Roll Number "${r}" already exists in the roster.`);
+      return;
+    }
+
+    const updated = students.map((s) => {
+      if (s.id !== editingId) return s;
+      const next: Student = {
+        ...s,
+        rollNumber: r,
+        name: n,
+        className: c,
+      };
+      if (sym) next.symbolNumber = sym;
+      else delete next.symbolNumber;
+      if (sec) next.section = sec;
+      else delete next.section;
+      return next;
+    });
+
+    onSaveStudents(updated);
+    setEditOpen(false);
+    setEditingId(null);
+    toast.success(`Updated ${n} (${r}).`);
   };
 
   return (
@@ -407,13 +530,13 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
             </div>
           )}
 
-          <div className="flex flex-col sm:flex-row gap-3">
-            <div className="relative flex-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative flex-1 min-w-[200px]">
               <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search roll number or student name..."
+                placeholder="Search roll number, symbol no, or student name..."
                 className="pl-9"
               />
             </div>
@@ -421,10 +544,10 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
             <Select
               value={classFilter}
               onValueChange={(v) => {
-                if (v) setClassFilter(v);
+                if (v) handleClassFilterChange(v);
               }}
             >
-              <SelectTrigger className="w-full sm:w-[180px]">
+              <SelectTrigger className="w-full sm:w-[165px]">
                 <SelectValue placeholder="Filter by class" />
               </SelectTrigger>
               <SelectContent>
@@ -436,13 +559,70 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
                 ))}
               </SelectContent>
             </Select>
+
+            <Select
+              value={sectionFilter}
+              onValueChange={(v) => {
+                if (v) setSectionFilter(v);
+              }}
+            >
+              <SelectTrigger className="w-full sm:w-[140px]">
+                <SelectValue placeholder="Section" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Sections</SelectItem>
+                {availableSections.map((sec) => (
+                  <SelectItem key={sec} value={sec}>
+                    Section {sec}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 gap-1.5"
+              onClick={() => setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+              title="Toggle Roll Number sort order"
+            >
+              {sortOrder === 'asc' ? (
+                <>
+                  <span>Roll: Asc</span>
+                  <ArrowUp className="h-3.5 w-3.5" />
+                </>
+              ) : (
+                <>
+                  <span>Roll: Desc</span>
+                  <ArrowDown className="h-3.5 w-3.5" />
+                </>
+              )}
+            </Button>
+
+            <Badge variant="secondary" className="h-7 px-2.5 text-xs font-normal">
+              Showing {filteredAndSortedStudents.length} of {students.length}
+            </Badge>
+
+            {hasActiveFilters && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-9 px-2.5 text-xs"
+                onClick={handleResetFilters}
+              >
+                <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                Reset
+              </Button>
+            )}
           </div>
 
-          {filteredStudents.length === 0 ? (
+          {filteredAndSortedStudents.length === 0 ? (
             <div className="text-center py-10 border rounded-lg border-dashed text-sm text-muted-foreground">
               {students.length === 0
                 ? 'No students in roster yet. Add students above, paste from Excel, or import a file.'
-                : 'No students match your current search or class filter.'}
+                : 'No students match your current search, class, or section filter.'}
             </div>
           ) : (
             <div className="rounded-md border max-h-[460px] overflow-auto">
@@ -450,7 +630,23 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
                 <TableHeader className="sticky top-0 bg-card z-10">
                   <TableRow>
                     <TableHead className="w-12">#</TableHead>
-                    <TableHead>Roll Number</TableHead>
+                    <TableHead>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))
+                        }
+                        className="inline-flex items-center gap-1 font-medium hover:text-foreground cursor-pointer"
+                        title="Sort by Roll Number"
+                      >
+                        Roll Number
+                        {sortOrder === 'asc' ? (
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        ) : (
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </TableHead>
                     <TableHead>Symbol No.</TableHead>
                     <TableHead>Student Name</TableHead>
                     <TableHead>Class / Grade</TableHead>
@@ -459,7 +655,7 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredStudents.map((stu, idx) => {
+                  {filteredAndSortedStudents.map((stu, idx) => {
                     const isDup = duplicateRolls.has(stu.rollNumber.trim().toLowerCase());
                     const clsColor = getClassColor(stu.className, allClasses);
                     return (
@@ -486,15 +682,26 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
                           {stu.section || '—'}
                         </TableCell>
                         <TableCell className="text-right">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-destructive hover:text-destructive"
-                            onClick={() => deleteStudent(stu.id)}
-                            title="Remove Student"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
+                          <div className="inline-flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              onClick={() => openEditStudent(stu)}
+                              title="Edit Student"
+                            >
+                              <Edit2 className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-destructive hover:text-destructive"
+                              onClick={() => deleteStudent(stu.id)}
+                              title="Remove Student"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     );
@@ -505,6 +712,93 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
           )}
         </CardContent>
       </Card>
+
+      {/* Edit Student Dialog */}
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Student</DialogTitle>
+            <DialogDescription>
+              Update student roll number, symbol number, name, class, or section.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSaveEdit} className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-stu-roll">Roll Number *</Label>
+                <Input
+                  id="edit-stu-roll"
+                  value={editForm.rollNumber}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, rollNumber: e.target.value })
+                  }
+                  placeholder="e.g. 801"
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-stu-symbol">Symbol No.</Label>
+                <Input
+                  id="edit-stu-symbol"
+                  value={editForm.symbolNumber}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, symbolNumber: e.target.value })
+                  }
+                  placeholder="e.g. 80001"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-stu-name">Full Name *</Label>
+              <Input
+                id="edit-stu-name"
+                value={editForm.name}
+                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                placeholder="e.g. Aarav Sharma"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-stu-class">Class / Grade</Label>
+                <Input
+                  id="edit-stu-class"
+                  value={editForm.className}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, className: e.target.value })
+                  }
+                  placeholder="e.g. Class 8"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-stu-sec">Section</Label>
+                <Input
+                  id="edit-stu-sec"
+                  value={editForm.section}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, section: e.target.value })
+                  }
+                  placeholder="e.g. A"
+                />
+              </div>
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit">Save Changes</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

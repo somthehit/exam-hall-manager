@@ -76,8 +76,10 @@ interface PlateSeat {
   label: string;
   occupied: boolean;
   symbol: string;
+  rollNumber: string;
   name: string;
   className: string;
+  section: string;
   base: string;
   soft: string;
   ink: string;
@@ -295,22 +297,38 @@ function drawBenchPlate(
       return;
     }
 
-    ctx.fillStyle = seat.ink;
-    ctx.font = `700 20px ${FONT_STACK}`;
-    ctx.fillText(fitText(ctx, seat.symbol ? `#${seat.symbol}` : '—', colW - 22), x + 8, top + 40);
-
-    ctx.fillStyle = '#1f2937';
-    ctx.font = `600 16px ${FONT_STACK}`;
-    ctx.fillText(fitText(ctx, seat.name, colW - 18), x + 8, top + 64);
-
-    ctx.font = `600 12px ${FONT_STACK}`;
-    const classLabel = fitText(ctx, seat.className, colW - 34);
-    const tw = ctx.measureText(classLabel).width;
+    // Class • Section pill, right-aligned on the top row.
+    const classLabel = fitText(
+      ctx,
+      seat.section ? `${seat.className} • Sec ${seat.section}` : seat.className,
+      colW - 34
+    );
+    ctx.font = `700 11px ${FONT_STACK}`;
+    const pillW = ctx.measureText(classLabel).width + 18;
+    const pillX = x + colW - pillW - 10;
     ctx.fillStyle = seat.soft;
-    roundRectPath(ctx, x + 8, top + 80, tw + 18, 22, 11);
+    roundRectPath(ctx, pillX, top + 2, pillW, 20, 10);
     ctx.fill();
     ctx.fillStyle = seat.ink;
-    ctx.fillText(classLabel, x + 17, top + 91);
+    ctx.fillText(classLabel, pillX + 9, top + 12);
+
+    // Student name — the primary line.
+    ctx.fillStyle = '#0f172a';
+    ctx.font = `700 18px ${FONT_STACK}`;
+    ctx.fillText(fitText(ctx, seat.name, colW - 18), x + 8, top + 40);
+
+    // Roll number and symbol number.
+    ctx.fillStyle = '#1f2937';
+    ctx.font = `600 13px ${FONT_STACK}`;
+    ctx.fillText(fitText(ctx, `Roll No: ${seat.rollNumber}`, colW - 18), x + 8, top + 64);
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = `500 11px ${FONT_STACK}`;
+    ctx.fillText(
+      fitText(ctx, seat.symbol ? `Sym: ${seat.symbol}` : '', colW - 18),
+      x + 8,
+      top + 84
+    );
   });
 }
 
@@ -433,8 +451,13 @@ function drawDoorChart(
       ctx.font = `500 ${fs}px ${FONT_STACK}`;
       ctx.fillStyle = seat.occupied ? '#1e293b' : '#94a3b8';
       const shortPos = seat.label.charAt(0).toUpperCase();
+      const classLine = seat.className
+        ? seat.section
+          ? `${seat.className} · Sec ${seat.section}`
+          : seat.className
+        : '';
       const text = seat.occupied
-        ? `${shortPos} · ${seat.symbol} · ${seat.name}`
+        ? `${shortPos} · Roll ${seat.rollNumber} · ${seat.name}${classLine ? ` · ${classLine}` : ''}`
         : `${shortPos} · —`;
       ctx.fillText(fitText(ctx, text, seatSlot - 10), sx, y + step / 2);
     });
@@ -1093,8 +1116,10 @@ export function Room3DView({
               label,
               occupied: false,
               symbol: '',
+              rollNumber: '',
               name: '',
               className: '',
+              section: '',
               ...EMPTY_SEAT_HEX,
             };
           }
@@ -1102,9 +1127,11 @@ export function Room3DView({
           return {
             label,
             occupied: true,
-            symbol: (stu.symbolNumber ?? '').trim() || stu.rollNumber,
+            symbol: (stu.symbolNumber ?? '').trim(),
+            rollNumber: stu.rollNumber,
             name: stu.name,
-            className: stu.className + (stu.section ? ` · ${stu.section}` : ''),
+            className: stu.className,
+            section: (stu.section ?? '').trim(),
             ...c,
           };
         });
@@ -1220,46 +1247,6 @@ export function Room3DView({
       setView('overview');
     }
 
-    // Temporary debug helper (removed after verification).
-    (window as unknown as Record<string, unknown>).__room3dProject = (b: number, s: number) => {
-      const ref = seatRefs.get(seatKey(b, s));
-      if (!ref) return null;
-      const v = new THREE.Vector3();
-      ref.cushion.getWorldPosition(v);
-      v.project(camera);
-      const rect = renderer.domElement.getBoundingClientRect();
-      return {
-        x: rect.left + ((v.x + 1) / 2) * rect.width,
-        y: rect.top + ((1 - v.y) / 2) * rect.height,
-      };
-    };
-    (window as unknown as Record<string, unknown>).__room3dMesh = (kind: string) => {
-      const target = pickTargets.find((o) => (o.userData as { kind?: string }).kind === kind);
-      if (!target) return null;
-      const v = new THREE.Vector3();
-      target.getWorldPosition(v);
-      v.project(camera);
-      const rect = renderer.domElement.getBoundingClientRect();
-      return {
-        x: rect.left + ((v.x + 1) / 2) * rect.width,
-        y: rect.top + ((1 - v.y) / 2) * rect.height,
-      };
-    };
-    (window as unknown as Record<string, unknown>).__room3dPick = (clientX: number, clientY: number) => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-      pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointer, camera);
-      return raycaster
-        .intersectObjects(pickTargets, false)
-        .map((h) => ({
-          kind: h.object.userData.kind,
-          b: h.object.userData.benchIndex,
-          s: h.object.userData.seatIndex,
-          d: Number(h.distance.toFixed(2)),
-        }));
-    };
-
     apiRef.current = { updateContent, updateHighlights, focusSeat, setPreset };
     updateContent({ benches, studentMap, allClasses, meta });
     updateHighlights(selectedSeatId, matchedSeatIds);
@@ -1329,10 +1316,6 @@ export function Room3DView({
     const onPointerUp = (event: PointerEvent) => {
       if (Math.hypot(event.clientX - downX, event.clientY - downY) > 6) return;
       const hits = pick(event);
-      if (typeof window !== 'undefined' && (window as unknown as { __room3dDebug?: boolean }).__room3dDebug) {
-        // eslint-disable-next-line no-console
-        console.info('[room3d] click', hits.length, hits[0]?.object?.userData, pointer.x.toFixed(3), pointer.y.toFixed(3));
-      }
       if (hits.length === 0) return;
       const first = hits[0].object;
       const kind = (first.userData as { kind?: string }).kind;

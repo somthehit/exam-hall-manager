@@ -1,4 +1,46 @@
 export type BlockId = string;
+export type BlockName = BlockId;
+
+export interface StaffMember {
+  id: string;
+  name: string;
+  designation?: string;
+  /** Comma-separated subjects taught by this staff member (e.g. "Math, Science") */
+  subjects?: string;
+  phone?: string;
+  isActive: boolean;
+}
+
+export type ExamShift = 'Morning' | 'Day' | 'Afternoon';
+
+export interface ExamScheduleDay {
+  id: string;
+  dateAD: string;
+  dateBS?: string;
+  shift: ExamShift;
+  subject?: string;
+  /** Class-wise subject mapping for this exam day, e.g. { "Class 1": "Math", "Class 6": "Nepali" } */
+  classSubjects?: Record<string, string>;
+}
+
+export interface GuardAssignment {
+  id: string;
+  scheduleDayId: string;
+  block: BlockName;
+  roomId: string;
+  roomNo: string;
+  primaryStaffId: string;
+  assistantStaffId?: string;
+  isRoomRepeatWarning?: boolean;
+  isSubjectConflictWarning?: boolean;
+}
+
+export interface GuardRosterResult {
+  assignments: GuardAssignment[];
+  shortageWarnings: string[];
+  repeatWarningCount: number;
+  generatedAt: string;
+}
 
 export interface ExamMeta {
   institutionName: string;
@@ -110,4 +152,8 @@ export interface ExamState {
   rules: ArrangementRules;
   rulePresets: RulePreset[];
   lastArrangedAt: string | null;
+  staff: StaffMember[];
+  examDays: ExamScheduleDay[];
+  guardAssignments: GuardAssignment[];
+  guardsPerRoom: 1 | 2;
 }

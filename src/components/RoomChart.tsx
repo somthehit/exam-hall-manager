@@ -178,7 +178,7 @@ export function RoomChart({
                       key={seat.id}
                       type="button"
                       onClick={onSeatClick ? () => onSeatClick(seat.id) : undefined}
-                      className={`text-left rounded-lg border p-2 transition-all min-h-[68px] flex flex-col justify-between print:min-h-[64px] print:break-inside-avoid ${
+                      className={`text-left rounded-lg border p-2 transition-all min-h-[84px] flex flex-col justify-between print:min-h-[84px] print:break-inside-avoid ${
                         onSeatClick ? 'cursor-pointer' : 'cursor-default'
                       } ${
                         stu && color
@@ -193,22 +193,38 @@ export function RoomChart({
                       } ${isMatched ? 'ring-2 ring-rose-500 ring-offset-1' : ''}`}
                     >
                       <div className="flex items-center justify-between gap-1 w-full">
-                        <span className="text-[10px] font-mono opacity-70">
+                        <span className="text-[9px] font-mono uppercase tracking-wide opacity-60 shrink-0">
                           {getSeatPositionName(seat.seatIndex, room.seatsPerBench)}
                         </span>
-                        {stu && (
-                          <span className="text-[10px] font-semibold truncate">
+                        {stu && color && (
+                          <span
+                            className={`shrink-0 max-w-[72%] truncate rounded-full border px-1.5 py-0.5 text-[8px] font-semibold leading-none ${color.badge}`}
+                            title={`${stu.className}${stu.section ? ` • Section ${stu.section}` : ''}`}
+                          >
                             {stu.className}
+                            {stu.section ? ` • Sec ${stu.section}` : ''}
                           </span>
                         )}
                       </div>
                       {stu ? (
-                        <div className="mt-1">
-                          <div className="text-xs font-bold font-mono leading-tight">
-                            {stu.rollNumber}
-                          </div>
-                          <div className="text-[11px] font-medium truncate leading-tight mt-0.5">
+                        <div className="mt-1 min-w-0 w-full">
+                          <div
+                            className="text-sm font-semibold truncate leading-tight text-slate-900"
+                            title={stu.name}
+                          >
                             {stu.name}
+                          </div>
+                          <div
+                            className="mt-0.5 font-mono text-[10px] font-semibold leading-tight text-slate-800 truncate"
+                            title={`Roll No: ${stu.rollNumber}`}
+                          >
+                            Roll No: {stu.rollNumber}
+                          </div>
+                          <div
+                            className="font-mono text-[9px] leading-tight text-slate-500 truncate"
+                            title={stu.symbolNumber ? `Symbol No: ${stu.symbolNumber}` : undefined}
+                          >
+                            {stu.symbolNumber ? `Sym: ${stu.symbolNumber}` : '\u00A0'}
                           </div>
                         </div>
                       ) : (

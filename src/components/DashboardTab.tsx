@@ -52,6 +52,7 @@ import {
   summarizeRules,
 } from '@/lib/arrangementRules';
 import { exportExamWorkbook } from '@/lib/excelIO';
+import { convertAdToBs, convertBsToAd } from '@/lib/nepaliDate';
 import { toast } from 'sonner';
 
 interface DashboardTabProps {
@@ -755,22 +756,38 @@ export function DashboardTab({
             </div>
 
             <div className="space-y-1.5">
+              <Label htmlFor="meta-bs">Exam Date (BS) — Main</Label>
+              <Input
+                id="meta-bs"
+                value={state.meta.examDateBS}
+                onChange={(e) => {
+                  const bs = e.target.value;
+                  const ad = convertBsToAd(bs);
+                  onUpdateMeta({
+                    ...state.meta,
+                    examDateBS: bs,
+                    ...(ad ? { examDateAD: ad } : {}),
+                  });
+                }}
+                placeholder="e.g. 2083-08-20 BS"
+              />
+            </div>
+
+            <div className="space-y-1.5">
               <Label htmlFor="meta-ad">Exam Date (AD)</Label>
               <Input
                 id="meta-ad"
                 type="date"
                 value={state.meta.examDateAD}
-                onChange={(e) => handleMetaField('examDateAD', e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="meta-bs">Exam Date (BS - Optional)</Label>
-              <Input
-                id="meta-bs"
-                value={state.meta.examDateBS}
-                onChange={(e) => handleMetaField('examDateBS', e.target.value)}
-                placeholder="e.g. 2083-08-20 BS"
+                onChange={(e) => {
+                  const ad = e.target.value;
+                  const bs = convertAdToBs(ad);
+                  onUpdateMeta({
+                    ...state.meta,
+                    examDateAD: ad,
+                    ...(bs ? { examDateBS: bs } : {}),
+                  });
+                }}
               />
             </div>
 

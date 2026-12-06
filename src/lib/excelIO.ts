@@ -701,10 +701,15 @@ export function exportExamWorkbook(state: ExamState): void {
   XLSX.utils.book_append_sheet(wb, allocSheet, 'Student Allocation');
 
   // =========================================================================
-  // SHEET 4: Invigilator Duty (pre-populated with active rooms + live formula)
+  // SHEET 4: Invigilator Duty (populated from guardAssignments if available)
   // =========================================================================
   const invigSheet: XLSX.WorkSheet = {};
-  const invigMaxRow = Math.max(30, 5 + activeRooms.length);
+  const guardList = state.guardAssignments ?? [];
+  const hasGuardAssignments = guardList.length > 0;
+  const invigRowCount = hasGuardAssignments
+    ? guardList.length
+    : activeRooms.length;
+  const invigMaxRow = Math.max(30, 5 + invigRowCount);
   setCell(invigSheet, 'A1', { t: 's', v: 'INVIGILATOR DUTY ROSTER' });
   setCell(invigSheet, 'A2', {
     t: 's',
@@ -725,27 +730,66 @@ export function exportExamWorkbook(state: ExamState): void {
     setCell(invigSheet, XLSX.utils.encode_cell({ r: 4, c: idx }), { t: 's', v: h });
   });
 
+  const dayMap = new Map((state.examDays ?? []).map((d) => [d.id, d]));
+  const staffMap = new Map((state.staff ?? []).map((s) => [s.id, s]));
+
   for (let r = 6; r <= invigMaxRow; r++) {
-    const room = activeRooms[r - 6];
-    if (room) {
-      const alloc = state.assignments.filter(
-        (a) => a.roomId === room.id && a.studentId !== null
-      ).length;
-      setCell(invigSheet, `A${r}`, { t: 's', v: state.meta.examDateAD || '' });
-      setCell(invigSheet, `B${r}`, { t: 's', v: state.meta.shiftTime || '' });
-      setCell(invigSheet, `C${r}`, { t: 's', v: room.block });
-      setCell(invigSheet, `D${r}`, { t: 's', v: room.roomNumber });
-      setCell(invigSheet, `E${r}`, {
-        t: 'n',
-        f: `IF(OR(C${r}="",D${r}=""),"",COUNTIFS('Student Allocation'!$G$6:$G$${stuMaxRow},C${r},'Student Allocation'!$H$6:$H$${stuMaxRow},D${r}))`,
-        v: alloc,
-      });
+    const idx = r - 6;
+    if (hasGuardAssignments) {
+      const ga = guardList[idx];
+      if (ga) {
+        const day = dayMap.get(ga.scheduleDayId);
+        const primary = ga.primaryStaffId ? staffMap.get(ga.primaryStaffId) : undefined;
+        const assistant = ga.assistantStaffId ? staffMap.get(ga.assistantStaffId) : undefined;
+        const alloc = state.assignments.filter(
+          (a) => a.roomId === ga.roomId && a.studentId !== null
+        ).length;
+
+        setCell(invigSheet, `A${r}`, { t: 's', v: day?.dateAD ?? state.meta.examDateAD ?? '' });
+        setCell(invigSheet, `B${r}`, { t: 's', v: day?.shift ?? state.meta.shiftTime ?? '' });
+        setCell(invigSheet, `C${r}`, { t: 's', v: ga.block });
+        setCell(invigSheet, `D${r}`, { t: 's', v: ga.roomNo });
+        setCell(invigSheet, `E${r}`, {
+          t: 'n',
+          f: `IF(OR(C${r}="",D${r}=""),"",COUNTIFS('Student Allocation'!$G$6:$G$${stuMaxRow},C${r},'Student Allocation'!$H$6:$H$${stuMaxRow},D${r}))`,
+          v: alloc,
+        });
+        setCell(invigSheet, `F${r}`, { t: 's', v: primary?.name ?? '' });
+        setCell(invigSheet, `G${r}`, { t: 's', v: assistant?.name ?? '' });
+        setCell(invigSheet, `H${r}`, { t: 's', v: primary?.phone ?? assistant?.phone ?? '' });
+        setCell(invigSheet, `I${r}`, {
+          t: 's',
+          v: ga.isRoomRepeatWarning ? 'Room Repeat Warning' : '',
+        });
+      } else {
+        setCell(invigSheet, `E${r}`, {
+          t: 's',
+          f: `IF(OR(C${r}="",D${r}=""),"",COUNTIFS('Student Allocation'!$G$6:$G$${stuMaxRow},C${r},'Student Allocation'!$H$6:$H$${stuMaxRow},D${r}))`,
+          v: '',
+        });
+      }
     } else {
-      setCell(invigSheet, `E${r}`, {
-        t: 's',
-        f: `IF(OR(C${r}="",D${r}=""),"",COUNTIFS('Student Allocation'!$G$6:$G$${stuMaxRow},C${r},'Student Allocation'!$H$6:$H$${stuMaxRow},D${r}))`,
-        v: '',
-      });
+      const room = activeRooms[idx];
+      if (room) {
+        const alloc = state.assignments.filter(
+          (a) => a.roomId === room.id && a.studentId !== null
+        ).length;
+        setCell(invigSheet, `A${r}`, { t: 's', v: state.meta.examDateAD || '' });
+        setCell(invigSheet, `B${r}`, { t: 's', v: state.meta.shiftTime || '' });
+        setCell(invigSheet, `C${r}`, { t: 's', v: room.block });
+        setCell(invigSheet, `D${r}`, { t: 's', v: room.roomNumber });
+        setCell(invigSheet, `E${r}`, {
+          t: 'n',
+          f: `IF(OR(C${r}="",D${r}=""),"",COUNTIFS('Student Allocation'!$G$6:$G$${stuMaxRow},C${r},'Student Allocation'!$H$6:$H$${stuMaxRow},D${r}))`,
+          v: alloc,
+        });
+      } else {
+        setCell(invigSheet, `E${r}`, {
+          t: 's',
+          f: `IF(OR(C${r}="",D${r}=""),"",COUNTIFS('Student Allocation'!$G$6:$G$${stuMaxRow},C${r},'Student Allocation'!$H$6:$H$${stuMaxRow},D${r}))`,
+          v: '',
+        });
+      }
     }
   }
   updateSheetRange(invigSheet, invigMaxRow, 9);

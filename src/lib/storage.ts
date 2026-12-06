@@ -1,4 +1,13 @@
-import { ArrangementRules, ExamState, Room, Student, ExamMeta } from '@/types/exam';
+import {
+  ArrangementRules,
+  ExamScheduleDay,
+  ExamState,
+  Room,
+  StaffMember,
+  Student,
+  ExamMeta,
+} from '@/types/exam';
+import { normalizeAdDate } from './nepaliDate';
 
 const STORAGE_KEY = 'exam_hall_management_state_v1';
 
@@ -122,6 +131,28 @@ export function createSampleStudents(): Student[] {
   });
 }
 
+export function createSampleStaff(): StaffMember[] {
+  return [
+    { id: 'staff-1', name: 'Ramesh Adhikari', designation: 'Senior Teacher', phone: '9841000001', isActive: true },
+    { id: 'staff-2', name: 'Sunita Gurung', designation: 'Lecturer', phone: '9841000002', isActive: true },
+    { id: 'staff-3', name: 'Bikash Thapa', designation: 'Assistant Teacher', phone: '9841000003', isActive: true },
+    { id: 'staff-4', name: 'Kamala Shrestha', designation: 'Senior Teacher', phone: '9841000004', isActive: true },
+    { id: 'staff-5', name: 'Deepak Bhandari', designation: 'Lecturer', phone: '9841000005', isActive: true },
+    { id: 'staff-6', name: 'Anita Karki', designation: 'Assistant Teacher', phone: '9841000006', isActive: true },
+    { id: 'staff-7', name: 'Suman Poudel', designation: 'Teacher', phone: '9841000007', isActive: true },
+    { id: 'staff-8', name: 'Meera Joshi', designation: 'Teacher', phone: '9841000008', isActive: true },
+  ];
+}
+
+export function createSampleExamDays(): ExamScheduleDay[] {
+  return [
+    { id: 'day-1', dateAD: '2026-12-03', dateBS: '2083-08-18 BS', shift: 'Morning', subject: 'Mathematics' },
+    { id: 'day-2', dateAD: '2026-12-04', dateBS: '2083-08-19 BS', shift: 'Morning', subject: 'Science' },
+    { id: 'day-3', dateAD: '2026-12-05', dateBS: '2083-08-20 BS', shift: 'Morning', subject: 'English' },
+    { id: 'day-4', dateAD: '2026-12-06', dateBS: '2083-08-21 BS', shift: 'Morning', subject: 'Social Studies' },
+  ];
+}
+
 export function createDefaultExamState(): ExamState {
   return {
     meta: { ...DEFAULT_EXAM_META },
@@ -132,6 +163,10 @@ export function createDefaultExamState(): ExamState {
     rules: { ...DEFAULT_ARRANGEMENT_RULES },
     rulePresets: [],
     lastArrangedAt: null,
+    staff: createSampleStaff(),
+    examDays: createSampleExamDays(),
+    guardAssignments: [],
+    guardsPerRoom: 1,
   };
 }
 
@@ -153,6 +188,10 @@ export function createEmptyExamState(): ExamState {
     rules: { ...DEFAULT_ARRANGEMENT_RULES },
     rulePresets: [],
     lastArrangedAt: null,
+    staff: [],
+    examDays: [],
+    guardAssignments: [],
+    guardsPerRoom: 1,
   };
 }
 
@@ -177,6 +216,15 @@ class LocalStorageAdapter implements StorageAdapter {
         },
         rulePresets: Array.isArray(parsed.rulePresets) ? parsed.rulePresets : [],
         lastArrangedAt: parsed.lastArrangedAt ?? null,
+        staff: Array.isArray(parsed.staff) ? parsed.staff : [],
+        examDays: Array.isArray(parsed.examDays)
+          ? parsed.examDays.map((d) => ({
+              ...d,
+              dateAD: normalizeAdDate(d.dateAD),
+            }))
+          : [],
+        guardAssignments: Array.isArray(parsed.guardAssignments) ? parsed.guardAssignments : [],
+        guardsPerRoom: parsed.guardsPerRoom === 2 ? 2 : 1,
       };
     } catch {
       return null;

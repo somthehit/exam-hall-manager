@@ -188,6 +188,35 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
     return activeRooms.filter((r) => r.id === selectedRoomId);
   }, [activeRooms, selectedRoomId]);
 
+  const guardByRoomForDate = useMemo(() => {
+    const map = new Map<string, { primaryName: string; assistantName?: string }>();
+    const guardList = state.guardAssignments ?? [];
+    const daysList = state.examDays ?? [];
+    const staffList = state.staff ?? [];
+    if (guardList.length === 0 || daysList.length === 0) {
+      return map;
+    }
+    const staffMap = new Map(staffList.map((s) => [s.id, s.name]));
+    const matchingDay =
+      daysList.find((d) => d.dateAD === state.meta.examDateAD) ?? daysList[0];
+    if (!matchingDay) return map;
+
+    for (const ga of guardList) {
+      if (ga.scheduleDayId !== matchingDay.id) continue;
+      const primaryName = ga.primaryStaffId ? staffMap.get(ga.primaryStaffId) ?? '' : '';
+      const assistantName = ga.assistantStaffId
+        ? staffMap.get(ga.assistantStaffId) ?? ''
+        : '';
+      if (primaryName || assistantName) {
+        map.set(ga.roomId, {
+          primaryName,
+          ...(assistantName ? { assistantName } : {}),
+        });
+      }
+    }
+    return map;
+  }, [state.guardAssignments, state.examDays, state.meta.examDateAD, state.staff]);
+
   // Rooms with at least one seated student, used by the visual map to avoid blank pages.
   const roomsWithStudents = useMemo(() => {
     const roomIds = new Set(
@@ -432,10 +461,12 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
               {state.meta.examTitle || 'Examination'} — Master Room &amp; Capacity Summary
             </p>
             <div className="mt-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-xs">
-              {state.meta.examDateAD && (
+              {(state.meta.examDateBS || state.meta.examDateAD) && (
                 <span>
-                  <strong>Date:</strong> {state.meta.examDateAD}
-                  {state.meta.examDateBS ? ` (${state.meta.examDateBS})` : ''}
+                  <strong>Date:</strong> {state.meta.examDateBS || state.meta.examDateAD}
+                  {state.meta.examDateBS && state.meta.examDateAD
+                    ? ` (${state.meta.examDateAD})`
+                    : ''}
                 </span>
               )}
               {state.meta.shiftTime && (
@@ -582,6 +613,7 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
 
           const { rows, classCounts } = getRoomRows(room);
           if (rows.length === 0) return null;
+          const roomGuard = guardByRoomForDate.get(room.id);
 
           return (
             <section
@@ -603,15 +635,23 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
                   <span>
                     <strong>Block / Room:</strong> {room.block} — {room.roomNumber} ({room.floor})
                   </span>
-                  {state.meta.examDateAD && (
+                  {(state.meta.examDateBS || state.meta.examDateAD) && (
                     <span>
-                      <strong>Date:</strong> {state.meta.examDateAD}
-                      {state.meta.examDateBS ? ` (${state.meta.examDateBS})` : ''}
+                      <strong>Date:</strong> {state.meta.examDateBS || state.meta.examDateAD}
+                      {state.meta.examDateBS && state.meta.examDateAD
+                        ? ` (${state.meta.examDateAD})`
+                        : ''}
                     </span>
                   )}
                   {state.meta.shiftTime && (
                     <span>
                       <strong>Time:</strong> {state.meta.shiftTime}
+                    </span>
+                  )}
+                  {roomGuard?.primaryName && (
+                    <span>
+                      <strong>Invigilator:</strong> {roomGuard.primaryName}
+                      {roomGuard.assistantName ? ` (${roomGuard.assistantName})` : ''}
                     </span>
                   )}
                 </div>
@@ -775,7 +815,9 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
                       <p className="mt-2">Absent: __________</p>
                     </div>
                     <div className="text-center pt-6 border-t border-black mt-4">
-                      Invigilator Signature
+                      {roomGuard?.primaryName
+                        ? `Invigilator: ${roomGuard.primaryName}`
+                        : 'Invigilator Signature'}
                     </div>
                     <div className="text-center pt-6 border-t border-black mt-4">
                       Exam Superintendent

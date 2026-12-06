@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   LayoutGrid,
   Printer,
+  ShieldCheck,
   Users,
 } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -15,12 +16,16 @@ import { RoomsTab } from '@/components/RoomsTab';
 import { StudentsTab } from '@/components/StudentsTab';
 import { SeatingMapTab } from '@/components/SeatingMapTab';
 import { PrintSlipTab } from '@/components/PrintSlipTab';
+import { StaffGuardTab } from '@/components/StaffGuardTab';
 import {
   ArrangementRules,
   ExamMeta,
+  ExamScheduleDay,
   ExamState,
+  GuardAssignment,
   Room,
   RulePreset,
+  StaffMember,
   Student,
 } from '@/types/exam';
 import {
@@ -54,6 +59,26 @@ export default function ExamHallPage() {
     if (!hydrated) return;
     examStorage.save(state);
   }, [state, hydrated]);
+
+  // Keep the tab bar sticking directly beneath the sticky app header.
+  useEffect(() => {
+    const header = document.querySelector('header');
+    if (!header) return;
+    const root = document.documentElement;
+    const apply = () => {
+      root.style.setProperty(
+        '--app-header-height',
+        `${header.getBoundingClientRect().height}px`
+      );
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(header);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--app-header-height');
+    };
+  }, []);
 
   const handleUpdateMeta = (meta: ExamMeta) => {
     setState((prev) => ({ ...prev, meta }));
@@ -164,6 +189,37 @@ export default function ExamHallPage() {
     setState(createEmptyExamState());
   };
 
+  const handleSaveStaff = (staff: StaffMember[]) => {
+    const validStaffIds = new Set(staff.map((s) => s.id));
+    setState((prev) => ({
+      ...prev,
+      staff,
+      guardAssignments: prev.guardAssignments.map((a) => ({
+        ...a,
+        primaryStaffId: validStaffIds.has(a.primaryStaffId) ? a.primaryStaffId : '',
+        ...(a.assistantStaffId !== undefined
+          ? {
+              assistantStaffId: validStaffIds.has(a.assistantStaffId)
+                ? a.assistantStaffId
+                : '',
+            }
+          : {}),
+      })),
+    }));
+  };
+
+  const handleSaveExamDays = (examDays: ExamScheduleDay[]) => {
+    setState((prev) => ({ ...prev, examDays }));
+  };
+
+  const handleSaveGuardAssignments = (guardAssignments: GuardAssignment[]) => {
+    setState((prev) => ({ ...prev, guardAssignments }));
+  };
+
+  const handleChangeGuardsPerRoom = (guardsPerRoom: 1 | 2) => {
+    setState((prev) => ({ ...prev, guardsPerRoom }));
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-muted/20 print:bg-white">
       <HeaderBar
@@ -175,34 +231,43 @@ export default function ExamHallPage() {
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 print:p-0 print:max-w-none">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="grid w-full grid-cols-5 lg:w-auto lg:inline-flex print:hidden">
-            <TabsTrigger value="dashboard" className="gap-1.5">
-              <LayoutDashboard className="h-4 w-4" />
-              <span className="hidden sm:inline">Dashboard</span>
-            </TabsTrigger>
-            <TabsTrigger value="rooms" className="gap-1.5">
-              <Building2 className="h-4 w-4" />
-              <span className="hidden sm:inline">Rooms</span>
-              <span className="text-[11px] text-muted-foreground hidden md:inline">
-                ({state.rooms.length})
-              </span>
-            </TabsTrigger>
-            <TabsTrigger value="students" className="gap-1.5">
-              <Users className="h-4 w-4" />
-              <span className="hidden sm:inline">Students</span>
-              <span className="text-[11px] text-muted-foreground hidden md:inline">
-                ({state.students.length})
-              </span>
-            </TabsTrigger>
-            <TabsTrigger value="seating" className="gap-1.5">
-              <LayoutGrid className="h-4 w-4" />
-              <span className="hidden sm:inline">Seating Map</span>
-            </TabsTrigger>
-            <TabsTrigger value="print" className="gap-1.5">
-              <Printer className="h-4 w-4" />
-              <span className="hidden sm:inline">Print Slips</span>
-            </TabsTrigger>
-          </TabsList>
+          <div
+            className="sticky z-20 -mx-4 px-4 py-2 sm:-mx-6 sm:px-6 bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70 print:hidden"
+            style={{ top: 'var(--app-header-height, 5rem)' }}
+          >
+            <TabsList className="grid w-full grid-cols-6 lg:w-auto lg:inline-flex">
+              <TabsTrigger value="dashboard" className="gap-1.5">
+                <LayoutDashboard className="h-4 w-4" />
+                <span className="hidden sm:inline">Dashboard</span>
+              </TabsTrigger>
+              <TabsTrigger value="rooms" className="gap-1.5">
+                <Building2 className="h-4 w-4" />
+                <span className="hidden sm:inline">Rooms</span>
+                <span className="text-[11px] text-muted-foreground hidden md:inline">
+                  ({state.rooms.length})
+                </span>
+              </TabsTrigger>
+              <TabsTrigger value="students" className="gap-1.5">
+                <Users className="h-4 w-4" />
+                <span className="hidden sm:inline">Students</span>
+                <span className="text-[11px] text-muted-foreground hidden md:inline">
+                  ({state.students.length})
+                </span>
+              </TabsTrigger>
+              <TabsTrigger value="seating" className="gap-1.5">
+                <LayoutGrid className="h-4 w-4" />
+                <span className="hidden sm:inline">Seating Map</span>
+              </TabsTrigger>
+              <TabsTrigger value="guards" className="gap-1.5">
+                <ShieldCheck className="h-4 w-4" />
+                <span className="hidden sm:inline">Guard Duty</span>
+              </TabsTrigger>
+              <TabsTrigger value="print" className="gap-1.5">
+                <Printer className="h-4 w-4" />
+                <span className="hidden sm:inline">Print Slips</span>
+              </TabsTrigger>
+            </TabsList>
+          </div>
 
           <TabsContent value="dashboard">
             <DashboardTab
@@ -235,6 +300,23 @@ export default function ExamHallPage() {
               meta={state.meta}
               onSwapSeats={handleSwapSeats}
               onRunQuickArrange={() => handleRunAutoArrange(state.rules)}
+            />
+          </TabsContent>
+
+          <TabsContent value="guards">
+            <StaffGuardTab
+              meta={state.meta}
+              rooms={state.rooms}
+              students={state.students}
+              seatAssignments={state.assignments}
+              staff={state.staff ?? []}
+              examDays={state.examDays ?? []}
+              guardAssignments={state.guardAssignments ?? []}
+              guardsPerRoom={state.guardsPerRoom ?? 1}
+              onSaveStaff={handleSaveStaff}
+              onSaveExamDays={handleSaveExamDays}
+              onSaveGuardAssignments={handleSaveGuardAssignments}
+              onChangeGuardsPerRoom={handleChangeGuardsPerRoom}
             />
           </TabsContent>
 
