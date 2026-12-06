@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef } from 'react';
+import Link from 'next/link';
 import {
   Download,
   FileSpreadsheet,
@@ -64,9 +65,13 @@ export function HeaderBar({
     <header className="border-b bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80 sticky top-0 z-30 print:hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shadow-sm shrink-0">
+          <Link
+            href="/"
+            title="Back to Home"
+            className="h-10 w-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shadow-sm shrink-0 hover:opacity-90 transition-opacity"
+          >
             <GraduationCap className="h-5 w-5" />
-          </div>
+          </Link>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0">
               <h1 className="text-base sm:text-lg font-bold tracking-tight truncate">
