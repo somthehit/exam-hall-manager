@@ -120,6 +120,7 @@ export function HeaderBar({
 
           <Button
             size="sm"
+            className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-xs cursor-pointer"
             onClick={() => {
               exportExamWorkbook(state);
               toast.success('Exported 5-tab Exam Hall workbook (.xlsx).');

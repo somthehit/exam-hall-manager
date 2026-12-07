@@ -19,56 +19,50 @@ import { Badge } from '@/components/ui/badge';
 
 const FEATURES = [
   {
-    title: 'Anti-Cheating Auto-Seat Engine',
+    title: 'चिटिङ-रहित अटो सिट इन्जिन',
     description:
-      'Automatically interleaves classes, sections, or subjects across benches so no two neighbors share the same paper.',
+      'एउटै बेन्चमा एउटै कक्षा, सेक्सन वा विषयका विद्यार्थी सँगै नपर्ने गरी स्वतः सिट मिलाउँछ।',
     icon: Sparkles,
-    gradient: 'from-indigo-500 to-blue-600',
     bg: 'bg-indigo-50/80 border-indigo-200/80',
     iconBg: 'bg-indigo-600 text-white',
   },
   {
-    title: 'Unlimited Blocks & Rooms',
+    title: 'असीमित ब्लक र कोठाहरू',
     description:
-      'Add Block A, Block B, Block C, or custom buildings. Import rooms in bulk from CSV/Excel with bench & seat counts.',
+      'Block A, Block B, Block C वा नयाँ भवन थप्नुहोस्। CSV/Excel बाट एकैपटक धेरै कोठा र बेन्च आयात गर्नुहोस्।',
     icon: Building2,
-    gradient: 'from-emerald-500 to-teal-600',
     bg: 'bg-emerald-50/80 border-emerald-200/80',
     iconBg: 'bg-emerald-600 text-white',
   },
   {
-    title: 'Bulk Student Roster & Finder',
+    title: 'बल्क विद्यार्थी सूची र खोज',
     description:
-      'Upload hundreds of students via CSV or Excel paste, sort numerically by roll number, edit inline, and detect duplicates.',
+      'CSV वा Excel बाट सयौँ विद्यार्थी एकैचोटि थप्नुहोस्, रोल नम्बर अनुसार मिलाउनुहोस्, एडिट गर्नुहोस् र डुप्लिकेट पत्ता लगाउनुहोस्।',
     icon: Users,
-    gradient: 'from-amber-500 to-orange-600',
     bg: 'bg-amber-50/80 border-amber-200/80',
     iconBg: 'bg-amber-600 text-white',
   },
   {
-    title: 'No-Repeat Guard Duty Rotation',
+    title: 'नदोहोरिने गार्ड ड्युटी रोटेसन',
     description:
-      'Schedule exam days and auto-assign invigilators with balanced workloads, zero same-room repeats, and subject-conflict avoidance.',
+      'परीक्षा दिन अनुसार निरीक्षक (गार्ड) को ड्युटी मिलाउँछ — एउटै कोठामा नदोहोरिने, बराबर ड्युटी र आफ्नै विषयमा नपर्ने व्यवस्था।',
     icon: ShieldCheck,
-    gradient: 'from-rose-500 to-pink-600',
     bg: 'bg-rose-50/80 border-rose-200/80',
     iconBg: 'bg-rose-600 text-white',
   },
   {
-    title: 'Nepali BS ↔ AD Auto-Sync',
+    title: 'नेपाली वि.सं. ↔ ई.सं. अटो मिति',
     description:
-      'Built for Nepali schools & colleges with BS-first date display and automatic bidirectional AD/BS conversion.',
+      'नेपाली विद्यालय र कलेजका लागि वि.सं. (BS) मितिलाई मुख्य मितिका रूपमा राख्दै AD र BS स्वतः रूपान्तरण हुन्छ।',
     icon: CalendarDays,
-    gradient: 'from-violet-500 to-purple-600',
     bg: 'bg-violet-50/80 border-violet-200/80',
     iconBg: 'bg-violet-600 text-white',
   },
   {
-    title: 'Print A4 Slips & 5-Tab Excel',
+    title: 'A4 प्रिन्ट र ५-ट्याब Excel एक्सपोर्ट',
     description:
-      'Print A4 Attendance Sheets, Door Charts, Visual Maps, Master Summary, Guard Duty Cards, and live-formula .xlsx workbooks.',
+      'हाजिरी सिट, ढोका चार्ट, कोठा नक्सा, मास्टर समरी, गार्ड ड्युटी कार्ड प्रिन्ट र अटो-फर्म्युला .xlsx फाइल डाउनलोड गर्नुहोस्।',
     icon: Printer,
-    gradient: 'from-cyan-500 to-sky-600',
     bg: 'bg-cyan-50/80 border-cyan-200/80',
     iconBg: 'bg-cyan-600 text-white',
   },
@@ -76,24 +70,24 @@ const FEATURES = [
 
 const STEPS = [
   {
-    step: '01',
-    title: 'Add Rooms & Import Students',
+    step: '०१',
+    title: 'कोठा थप्नुहोस् र विद्यार्थी अपलोड गर्नुहोस्',
     detail:
-      'Set up your blocks, benches, and seats per bench, then upload your student CSV or paste straight from Excel.',
+      'तपाईंको ब्लक, कोठा, बेन्च र सिट संख्या राख्नुहोस् अनि विद्यार्थीको CSV फाइल वा Excel बाट सिधै पेस्ट गर्नुहोस्।',
     color: 'text-indigo-600 bg-indigo-100 border-indigo-200',
   },
   {
-    step: '02',
-    title: 'Auto-Arrange Seats & Guards',
+    step: '०२',
+    title: 'सिट र गार्ड ड्युटी अटो-मिलाउनुहोस्',
     detail:
-      'Click Auto-Arrange for anti-cheating seating and Auto-Assign Guard Duty for fair, no-repeat invigilator rotation.',
+      'Auto-Arrange थिचेर चिटिङ-रहित सिट मिलाउनुहोस् र Guard Duty बाट नदोहोरिने निरीक्षक तालिका बनाउनुहोस्।',
     color: 'text-emerald-600 bg-emerald-100 border-emerald-200',
   },
   {
-    step: '03',
-    title: 'Print A4 Slips & Export .xlsx',
+    step: '०३',
+    title: 'A4 स्लिप प्रिन्ट र .xlsx डाउनलोड गर्नुहोस्',
     detail:
-      'Print Room Attendance Sheets, Door Charts, and Guard Duty Cards — or download the 5-tab formula Excel workbook. Done!',
+      'कोठा हाजिरी सिट, ढोका चार्ट र गार्ड ड्युटी कार्ड प्रिन्ट गर्नुहोस् वा ५-ट्याब फर्म्युला Excel फाइल लिनुहोस् — काम सकियो!',
     color: 'text-amber-600 bg-amber-100 border-amber-200',
   },
 ];
@@ -109,29 +103,29 @@ export default function LandingPage() {
               <GraduationCap className="h-5 w-5" />
             </div>
             <span className="font-bold text-base sm:text-lg tracking-tight">
-              Exam Hall Manager
+              परीक्षा हल व्यवस्थापन
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-4">
             <a
               href="#features"
               className="hidden sm:inline-block text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
             >
-              Features
+              विशेषताहरू
             </a>
             <a
               href="#workflow"
               className="hidden sm:inline-block text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
             >
-              How It Works
+              कसरी काम गर्छ
             </a>
             <Link href="/app">
               <Button
                 size="sm"
-                className="bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-sm"
+                className="bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-sm cursor-pointer"
               >
-                Get Started Free
+                निःशुल्क सुरु गर्नुहोस्
                 <ArrowRight className="h-4 w-4 ml-1.5" />
               </Button>
             </Link>
@@ -149,22 +143,21 @@ export default function LandingPage() {
           <div className="lg:col-span-7 space-y-6">
             <Badge className="bg-gradient-to-r from-indigo-600 to-violet-600 text-white border-0 px-3 py-1 text-xs font-medium shadow-xs">
               <Zap className="h-3.5 w-3.5 mr-1.5" />
-              100% Free • No Login / Signup • Instant A4 Print &amp; Excel
+              १००% निःशुल्क • लगइन आवश्यक छैन • A4 प्रिन्ट र Excel तयार
             </Badge>
 
-            <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.12] text-slate-900">
-              Exam Hall Seating &amp;{' '}
+            <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.18] text-slate-900">
+              परीक्षा हल सिट र{' '}
               <span className="bg-gradient-to-r from-indigo-600 via-violet-600 to-rose-500 bg-clip-text text-transparent">
-                Guard Duty
-              </span>
-              , Automated in Seconds.
+                गार्ड ड्युटी
+              </span>{' '}
+              व्यवस्थापन, अब सेकेन्डमै अटोमेटिक।
             </h1>
 
             <p className="text-base sm:text-lg text-slate-600 max-w-2xl leading-relaxed">
-              Built for schools and colleges. Import your student roster, arrange
-              anti-cheating seats across any number of blocks, schedule no-repeat
-              invigilator duties, and print ready-to-use A4 slips — right in your
-              browser with zero account setup.
+              नेपाली विद्यालय र कलेजहरूका लागि निर्मित। विद्यार्थी सूची अपलोड गर्नुहोस्,
+              जुनसुकै ब्लकमा चिटिङ-रहित सिट मिलाउनुहोस्, नदोहोरिने निरीक्षक (गार्ड) ड्युटी
+              तोक्नुहोस् र सिधै A4 स्लिप प्रिन्ट गर्नुहोस् — बिना कुनै लगइन वा खाता।
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -173,13 +166,13 @@ export default function LandingPage() {
                   size="lg"
                   className="h-12 px-7 text-base font-semibold bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white shadow-lg shadow-indigo-500/25 cursor-pointer"
                 >
-                  Get Started Free
+                  निःशुल्क सुरु गर्नुहोस्
                   <ArrowRight className="h-5 w-5 ml-2" />
                 </Button>
               </Link>
               <a href="#workflow">
                 <Button size="lg" variant="outline" className="h-12 px-6 text-base bg-white/80">
-                  See How It Works
+                  कसरी काम गर्छ हेर्नुहोस्
                 </Button>
               </a>
             </div>
@@ -187,15 +180,15 @@ export default function LandingPage() {
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs sm:text-sm text-slate-600">
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                No Authentication Needed
+                लगइन / पासवर्ड नचाहिने
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                Nepali BS ↔ AD Auto-Sync
+                वि.सं. ↔ ई.सं. अटो रूपान्तरण
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                Auto-Saves Locally
+                ब्राउजरमै अटो-सेभ हुने
               </span>
             </div>
           </div>
@@ -206,19 +199,43 @@ export default function LandingPage() {
               <div className="flex items-center justify-between border-b pb-3">
                 <div className="flex items-center gap-2">
                   <LayoutGrid className="h-4 w-4 text-indigo-600" />
-                  <span className="font-bold text-sm">Room A-101 • Live Preview</span>
+                  <span className="font-bold text-sm">कोठा A-101 • प्रत्यक्ष नमुना</span>
                 </div>
                 <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[11px]">
-                  0 Same-Class Neighbors
+                  एउटै कक्षा सँगै नपरेको
                 </Badge>
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 {[
-                  { bench: 'Bench 1', left: '801 • Class 8', right: '901 • Class 9', lc: 'bg-blue-50 border-blue-200 text-blue-900', rc: 'bg-emerald-50 border-emerald-200 text-emerald-900' },
-                  { bench: 'Bench 2', left: '1001 • Class 10', right: '802 • Class 8', lc: 'bg-amber-50 border-amber-200 text-amber-900', rc: 'bg-blue-50 border-blue-200 text-blue-900' },
-                  { bench: 'Bench 3', left: '902 • Class 9', right: '1002 • Class 10', lc: 'bg-emerald-50 border-emerald-200 text-emerald-900', rc: 'bg-amber-50 border-amber-200 text-amber-900' },
-                  { bench: 'Bench 4', left: '803 • Class 8', right: '903 • Class 9', lc: 'bg-blue-50 border-blue-200 text-blue-900', rc: 'bg-emerald-50 border-emerald-200 text-emerald-900' },
+                  {
+                    bench: 'बेन्च १',
+                    left: '८०१ • कक्षा ८',
+                    right: '९०१ • कक्षा ९',
+                    lc: 'bg-blue-50 border-blue-200 text-blue-900',
+                    rc: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+                  },
+                  {
+                    bench: 'बेन्च २',
+                    left: '१००१ • कक्षा १०',
+                    right: '८०२ • कक्षा ८',
+                    lc: 'bg-amber-50 border-amber-200 text-amber-900',
+                    rc: 'bg-blue-50 border-blue-200 text-blue-900',
+                  },
+                  {
+                    bench: 'बेन्च ३',
+                    left: '९०२ • कक्षा ९',
+                    right: '१००२ • कक्षा १०',
+                    lc: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+                    rc: 'bg-amber-50 border-amber-200 text-amber-900',
+                  },
+                  {
+                    bench: 'बेन्च ४',
+                    left: '८०३ • कक्षा ८',
+                    right: '९०३ • कक्षा ९',
+                    lc: 'bg-blue-50 border-blue-200 text-blue-900',
+                    rc: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+                  },
                 ].map((b) => (
                   <div key={b.bench} className="rounded-xl border p-2 bg-slate-50/70 space-y-1.5">
                     <div className="text-[10px] font-semibold text-slate-500">{b.bench}</div>
@@ -233,11 +250,11 @@ export default function LandingPage() {
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t text-xs text-slate-600">
                 <span className="inline-flex items-center gap-1.5">
                   <Printer className="h-3.5 w-3.5 text-rose-600" />
-                  A4 Slips &amp; Guard Cards
+                  A4 स्लिप र गार्ड कार्ड
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
-                  5-Tab Formula .xlsx
+                  ५-ट्याब फर्म्युला .xlsx
                 </span>
               </div>
             </div>
@@ -250,13 +267,13 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
           <div className="text-center max-w-2xl mx-auto space-y-2">
             <Badge variant="secondary" className="text-xs">
-              Everything Included
+              सबै सुविधाहरू समावेश
             </Badge>
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
-              Built for Real School &amp; College Exam Days
+              वास्तविक विद्यालय र कलेज परीक्षाका लागि तयार
             </h2>
             <p className="text-sm sm:text-base text-muted-foreground">
-              From importing student lists to printing door charts and invigilator duty cards — every step is fast, visual, and printable.
+              विद्यार्थी सूची आयात गर्नेदेखि ढोका चार्ट र गार्ड ड्युटी कार्ड प्रिन्ट गर्नेसम्म — हरेक चरण छिटो, स्पष्ट र प्रिन्ट-मैत्री छ।
             </p>
           </div>
 
@@ -287,10 +304,10 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
           <div className="text-center max-w-2xl mx-auto space-y-2">
             <Badge variant="secondary" className="text-xs">
-              Simple 3-Step Workflow
+              सरल ३-चरण प्रक्रिया
             </Badge>
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
-              Open, Arrange, Print — Work Finished
+              खोल्नुहोस्, मिलाउनुहोस्, प्रिन्ट गर्नुहोस् — काम सकियो
             </h2>
           </div>
 
@@ -303,7 +320,7 @@ export default function LandingPage() {
                 <span
                   className={`inline-flex items-center justify-center rounded-lg border px-2.5 py-1 text-xs font-bold ${s.color}`}
                 >
-                  Step {s.step}
+                  चरण {s.step}
                 </span>
                 <h3 className="font-bold text-lg text-slate-900">{s.title}</h3>
                 <p className="text-sm text-slate-600 leading-relaxed">{s.detail}</p>
@@ -317,10 +334,10 @@ export default function LandingPage() {
       <section className="py-12 px-4 sm:px-6">
         <div className="max-w-5xl mx-auto rounded-3xl bg-gradient-to-r from-indigo-600 via-violet-600 to-rose-500 p-8 sm:p-12 text-center text-white shadow-xl space-y-5">
           <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight">
-            Ready to Arrange Your Next Exam?
+            अर्को परीक्षाको सिट मिलाउन तयार हुनुहुन्छ?
           </h2>
           <p className="text-sm sm:text-base text-white/90 max-w-xl mx-auto">
-            Launch the full system right now — no login, no password, no installation. Just arrange, print, and you&apos;re done.
+            अहिले नै पूरा प्रणाली खोल्नुहोस् — लगइन छैन, पासवर्ड छैन, सफ्टवेयर इन्स्टल गर्नु पर्दैन। सिधै मिलाउनुहोस्, प्रिन्ट गर्नुहोस् र काम सक्नुहोस्।
           </p>
           <div>
             <Link href="/app">
@@ -328,7 +345,7 @@ export default function LandingPage() {
                 size="lg"
                 className="h-12 px-8 text-base font-bold bg-white text-indigo-700 hover:bg-slate-100 shadow-md cursor-pointer"
               >
-                Get Started Free
+                निःशुल्क सुरु गर्नुहोस्
                 <ArrowRight className="h-5 w-5 ml-2" />
               </Button>
             </Link>
@@ -337,7 +354,7 @@ export default function LandingPage() {
       </section>
 
       <footer className="border-t py-6 text-center text-xs text-muted-foreground bg-white/60">
-        Exam Hall Management &amp; Auto-Seat Arrangement System • Runs 100% in your browser
+        परीक्षा हल तथा अटो सिट व्यवस्थापन प्रणाली • १००% तपाईंको ब्राउजरमै चल्ने
       </footer>
     </div>
   );

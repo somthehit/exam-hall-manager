@@ -221,7 +221,14 @@ export default function ExamHallPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-muted/20 print:bg-white">
+    <div className="min-h-screen flex flex-col relative bg-gradient-to-br from-indigo-100/80 via-sky-50/70 to-rose-100/60 text-slate-900 print:bg-white">
+      {/* Soft colorful ambient background blobs (hidden on print) */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden print:hidden" aria-hidden="true">
+        <div className="absolute -top-28 -left-24 h-96 w-96 rounded-full bg-indigo-300/30 blur-3xl" />
+        <div className="absolute top-1/4 -right-24 h-96 w-96 rounded-full bg-rose-300/25 blur-3xl" />
+        <div className="absolute -bottom-24 left-1/3 h-96 w-96 rounded-full bg-emerald-300/25 blur-3xl" />
+      </div>
+
       <HeaderBar
         state={state}
         onImport={handleImport}
@@ -229,40 +236,58 @@ export default function ExamHallPage() {
         onClearAll={handleClearAll}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-4 pb-6 print:p-0 print:max-w-none">
+      <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-4 pb-8 print:p-0 print:max-w-none">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
           <div
-            className="sticky z-20 -mx-4 px-4 py-2 sm:-mx-6 sm:px-6 bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70 print:hidden"
+            className="sticky z-20 -mx-4 px-4 py-2 sm:-mx-6 sm:px-6 bg-white/75 backdrop-blur-md border-b border-indigo-100/70 print:hidden"
             style={{ top: 'var(--app-header-height, 5rem)' }}
           >
-            <TabsList className="grid w-full grid-cols-3 sm:grid-cols-6 h-auto p-1.5 gap-1.5">
-              <TabsTrigger value="dashboard" className="gap-1.5">
+            <TabsList className="grid w-full grid-cols-3 sm:grid-cols-6 h-auto p-1.5 gap-1.5 bg-white/95 border border-indigo-100 shadow-sm rounded-xl">
+              <TabsTrigger
+                value="dashboard"
+                className="gap-1.5 py-2 rounded-lg text-slate-700 data-[state=active]:bg-gradient-to-r data-[state=active]:from-indigo-600 data-[state=active]:to-violet-600 data-[state=active]:text-white data-[state=active]:shadow-sm"
+              >
                 <LayoutDashboard className="h-4 w-4" />
                 <span className="hidden sm:inline">Dashboard</span>
               </TabsTrigger>
-              <TabsTrigger value="rooms" className="gap-1.5">
+              <TabsTrigger
+                value="rooms"
+                className="gap-1.5 py-2 rounded-lg text-slate-700 data-[state=active]:bg-gradient-to-r data-[state=active]:from-emerald-600 data-[state=active]:to-teal-600 data-[state=active]:text-white data-[state=active]:shadow-sm"
+              >
                 <Building2 className="h-4 w-4" />
                 <span className="hidden sm:inline">Rooms</span>
-                <span className="text-[11px] text-muted-foreground hidden md:inline">
+                <span className="text-[11px] opacity-80 hidden md:inline">
                   ({state.rooms.length})
                 </span>
               </TabsTrigger>
-              <TabsTrigger value="students" className="gap-1.5">
+              <TabsTrigger
+                value="students"
+                className="gap-1.5 py-2 rounded-lg text-slate-700 data-[state=active]:bg-gradient-to-r data-[state=active]:from-amber-500 data-[state=active]:to-orange-600 data-[state=active]:text-white data-[state=active]:shadow-sm"
+              >
                 <Users className="h-4 w-4" />
                 <span className="hidden sm:inline">Students</span>
-                <span className="text-[11px] text-muted-foreground hidden md:inline">
+                <span className="text-[11px] opacity-80 hidden md:inline">
                   ({state.students.length})
                 </span>
               </TabsTrigger>
-              <TabsTrigger value="seating" className="gap-1.5">
+              <TabsTrigger
+                value="seating"
+                className="gap-1.5 py-2 rounded-lg text-slate-700 data-[state=active]:bg-gradient-to-r data-[state=active]:from-sky-600 data-[state=active]:to-blue-600 data-[state=active]:text-white data-[state=active]:shadow-sm"
+              >
                 <LayoutGrid className="h-4 w-4" />
                 <span className="hidden sm:inline">Seating Map</span>
               </TabsTrigger>
-              <TabsTrigger value="guards" className="gap-1.5">
+              <TabsTrigger
+                value="guards"
+                className="gap-1.5 py-2 rounded-lg text-slate-700 data-[state=active]:bg-gradient-to-r data-[state=active]:from-rose-600 data-[state=active]:to-pink-600 data-[state=active]:text-white data-[state=active]:shadow-sm"
+              >
                 <ShieldCheck className="h-4 w-4" />
                 <span className="hidden sm:inline">Guard Duty</span>
               </TabsTrigger>
-              <TabsTrigger value="print" className="gap-1.5">
+              <TabsTrigger
+                value="print"
+                className="gap-1.5 py-2 rounded-lg text-slate-700 data-[state=active]:bg-gradient-to-r data-[state=active]:from-violet-600 data-[state=active]:to-purple-600 data-[state=active]:text-white data-[state=active]:shadow-sm"
+              >
                 <Printer className="h-4 w-4" />
                 <span className="hidden sm:inline">Print Slips</span>
               </TabsTrigger>
