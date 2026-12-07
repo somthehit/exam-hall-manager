@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Check, ClipboardList, DoorOpen, FileCheck2, LayoutGrid, Printer, ShieldCheck, X } from 'lucide-react';
+import { Check, ClipboardList, DoorOpen, FileCheck2, IdCard, LayoutGrid, Printer, Scissors, ShieldCheck, X } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -27,7 +27,17 @@ interface PrintSlipTabProps {
   state: ExamState;
 }
 
-type PrintMode = 'attendance' | 'door_chart' | 'visual_map' | 'master_summary' | 'guard_duty';
+type PrintMode =
+  | 'attendance'
+  | 'door_chart'
+  | 'visual_map'
+  | 'master_summary'
+  | 'guard_duty'
+  | 'student_cards';
+
+type AdmitCardFilterBy = 'all' | 'class' | 'section' | 'room';
+type AdmitCardLayoutMode = '6_compact' | '4_standard';
+type AdmitCardHeaderStyle = 'light' | 'dark';
 
 type ColumnKey =
   | 'sn'
@@ -85,6 +95,14 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
 
   const [selectedRoomId, setSelectedRoomId] = useState<string>('ALL');
   const [selectedGuardDayId, setSelectedGuardDayId] = useState<string>('ALL');
+  const [admitFilterBy, setAdmitFilterBy] = useState<AdmitCardFilterBy>('all');
+  const [admitFilterValue, setAdmitFilterValue] = useState<string>('');
+  const [admitLayout, setAdmitLayout] = useState<AdmitCardLayoutMode>('4_standard');
+  const [admitHeaderStyle, setAdmitHeaderStyle] = useState<AdmitCardHeaderStyle>('dark');
+  const [showPhotoSealBox, setShowPhotoSealBox] = useState<boolean>(true);
+  const [showCutGuides, setShowCutGuides] = useState<boolean>(true);
+  const [customExamStart, setCustomExamStart] = useState<string>('');
+  const [customExamEnd, setCustomExamEnd] = useState<string>('');
   const [printMode, setPrintMode] = useState<PrintMode>('attendance');
   const [visibleColumns, setVisibleColumns] = useState<Record<ColumnKey, boolean>>(
     DEFAULT_VISIBLE_COLUMNS
@@ -267,7 +285,81 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
     return sortedExamDays.filter((d) => d.id === selectedGuardDayId);
   }, [sortedExamDays, selectedGuardDayId]);
 
-  if (state.assignments.length === 0 && (state.guardAssignments ?? []).length === 0) {
+  const allSections = useMemo(() => {
+    return Array.from(
+      new Set(state.students.map((s) => (s.section ?? '').trim()).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+  }, [state.students]);
+
+  const studentExamCards = useMemo(() => {
+    const assignByStudent = new Map(
+      state.assignments
+        .filter((a) => a.studentId !== null)
+        .map((a) => [a.studentId as string, a])
+    );
+    return state.students
+      .map((stu) => {
+        const a = assignByStudent.get(stu.id);
+        const room = a ? roomMap.get(a.roomId) : undefined;
+        return {
+          student: stu,
+          room,
+          benchSeat:
+            a && room
+              ? formatBenchSeatLabel(a.benchIndex, a.seatIndex, room.seatsPerBench)
+              : 'Not Seated',
+        };
+      })
+      .filter(({ student, room }) => {
+        if (admitFilterBy === 'all' || !admitFilterValue) return true;
+        if (admitFilterBy === 'class') return student.className === admitFilterValue;
+        if (admitFilterBy === 'section') return (student.section ?? '').trim() === admitFilterValue;
+        if (admitFilterBy === 'room') return room?.id === admitFilterValue;
+        return true;
+      })
+      .sort((a, b) => {
+        const clsCmp = a.student.className.localeCompare(b.student.className, undefined, {
+          numeric: true,
+        });
+        if (clsCmp !== 0) return clsCmp;
+        return String(a.student.rollNumber).localeCompare(String(b.student.rollNumber), undefined, {
+          numeric: true,
+          sensitivity: 'base',
+        });
+      });
+  }, [state.students, state.assignments, admitFilterBy, admitFilterValue, roomMap]);
+
+  const defaultExamStart = useMemo(() => {
+    if (sortedExamDays.length > 0) {
+      const first = sortedExamDays[0];
+      const adStr = normalizeAdDate(first.dateAD);
+      return first.dateBS || convertAdToBs(adStr) || adStr;
+    }
+    return state.meta.examDateBS || state.meta.examDateAD || '—';
+  }, [sortedExamDays, state.meta.examDateBS, state.meta.examDateAD]);
+
+  const defaultExamEnd = useMemo(() => {
+    if (sortedExamDays.length > 0) {
+      const last = sortedExamDays[sortedExamDays.length - 1];
+      const adStr = normalizeAdDate(last.dateAD);
+      return last.dateBS || convertAdToBs(adStr) || adStr;
+    }
+    return state.meta.examDateBS || state.meta.examDateAD || '—';
+  }, [sortedExamDays, state.meta.examDateBS, state.meta.examDateAD]);
+
+  const effectiveExamStart = customExamStart.trim() || defaultExamStart;
+  const effectiveExamEnd = customExamEnd.trim() || defaultExamEnd;
+
+  const admitCardPages = useMemo(() => {
+    const perPage = admitLayout === '4_standard' ? 6 : 9;
+    const pages: (typeof studentExamCards)[] = [];
+    for (let i = 0; i < studentExamCards.length; i += perPage) {
+      pages.push(studentExamCards.slice(i, i + perPage));
+    }
+    return pages;
+  }, [studentExamCards, admitLayout]);
+
+  if (state.assignments.length === 0 && (state.guardAssignments ?? []).length === 0 && state.students.length === 0) {
     return (
       <Card className="print:hidden">
         <CardContent className="py-12 text-center text-sm text-muted-foreground">
@@ -355,9 +447,26 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
                 <ShieldCheck className="h-3.5 w-3.5 mr-1.5" />
                 Guard Duty Cards
               </Button>
+              <Button
+                type="button"
+                variant={printMode === 'student_cards' ? 'default' : 'ghost'}
+                size="sm"
+                className="h-8 flex-1 text-xs sm:flex-none"
+                onClick={() => setPrintMode('student_cards')}
+              >
+                <IdCard className="h-3.5 w-3.5 mr-1.5" />
+                Student Exam Cards
+              </Button>
             </div>
 
-            {printMode === 'guard_duty' ? (
+            {printMode === 'student_cards' ? (
+              <span className="text-xs text-muted-foreground">
+                Showing <strong>{studentExamCards.length}</strong> card
+                {studentExamCards.length === 1 ? '' : 's'} across{' '}
+                <strong>{admitCardPages.length}</strong> A4 page
+                {admitCardPages.length === 1 ? '' : 's'}.
+              </span>
+            ) : printMode === 'guard_duty' ? (
               <Select
                 value={selectedGuardDayId}
                 onValueChange={(v) => {
@@ -801,6 +910,492 @@ export function PrintSlipTab({ state }: PrintSlipTabProps) {
                         </div>
                       </div>
                     ))}
+                  </div>
+                </section>
+              );
+            })
+          )}
+        </div>
+      ) : printMode === 'student_cards' ? (
+        <div className="space-y-6 print:space-y-0">
+          <style media="print">{`@page { size: A4 landscape; margin: 8mm; }`}</style>
+          {/* Admit Card Settings Toolbar (hidden on print) */}
+          <Card className="no-print print:hidden">
+            <CardContent className="pt-4 pb-4 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+                {/* Filter Cards By */}
+                <div className="space-y-1">
+                  <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">
+                    Filter Cards By
+                  </span>
+                  <Select
+                    value={admitFilterBy}
+                    onValueChange={(v) => {
+                      if (!v) return;
+                      const next = v as AdmitCardFilterBy;
+                      setAdmitFilterBy(next);
+                      if (next === 'all') setAdmitFilterValue('');
+                      else if (next === 'class') setAdmitFilterValue(allClasses[0] ?? '');
+                      else if (next === 'section') setAdmitFilterValue(allSections[0] ?? '');
+                      else if (next === 'room') setAdmitFilterValue(activeRooms[0]?.id ?? '');
+                    }}
+                  >
+                    <SelectTrigger className="h-9 text-xs">
+                      <span className="truncate">
+                        {admitFilterBy === 'all'
+                          ? 'All Students'
+                          : admitFilterBy === 'class'
+                          ? 'Class'
+                          : admitFilterBy === 'section'
+                          ? 'Section'
+                          : 'Room'}
+                      </span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Students ({state.students.length})</SelectItem>
+                      <SelectItem value="class">By Class</SelectItem>
+                      <SelectItem value="section">By Section</SelectItem>
+                      <SelectItem value="room">By Room</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Secondary Value Selector */}
+                {admitFilterBy !== 'all' && (
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">
+                      Select {admitFilterBy}
+                    </span>
+                    <Select
+                      value={admitFilterValue}
+                      onValueChange={(v) => {
+                        if (v) setAdmitFilterValue(v);
+                      }}
+                    >
+                      <SelectTrigger className="h-9 text-xs">
+                        <span className="truncate">
+                          {admitFilterBy === 'room'
+                            ? (() => {
+                                const rm = activeRooms.find((r) => r.id === admitFilterValue);
+                                return rm ? `${rm.block} • ${rm.roomNumber}` : 'Select Room';
+                              })()
+                            : admitFilterValue || `Select ${admitFilterBy}`}
+                        </span>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {admitFilterBy === 'class' &&
+                          allClasses.map((cls) => (
+                            <SelectItem key={cls} value={cls}>
+                              {cls}
+                            </SelectItem>
+                          ))}
+                        {admitFilterBy === 'section' &&
+                          allSections.map((sec) => (
+                            <SelectItem key={sec} value={sec}>
+                              Section {sec}
+                            </SelectItem>
+                          ))}
+                        {admitFilterBy === 'room' &&
+                          activeRooms.map((rm) => (
+                            <SelectItem key={rm.id} value={rm.id}>
+                              {rm.block} • {rm.roomNumber}
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+
+                {/* A4 Layout Mode */}
+                <div className="space-y-1">
+                  <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">
+                    A4 Layout Mode
+                  </span>
+                  <Select
+                    value={admitLayout}
+                    onValueChange={(v) => {
+                      if (v) setAdmitLayout(v as AdmitCardLayoutMode);
+                    }}
+                  >
+                    <SelectTrigger className="h-9 text-xs">
+                      <span className="truncate">
+                        {admitLayout === '4_standard'
+                          ? '6 per A4 Landscape (3×2)'
+                          : '9 per A4 Landscape (3×3 Compact)'}
+                      </span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="4_standard">6 per A4 Landscape (3×2)</SelectItem>
+                      <SelectItem value="6_compact">9 per A4 Landscape (3×3 Compact)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Header Style Toggle */}
+                <div className="space-y-1">
+                  <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">
+                    Header Style
+                  </span>
+                  <div className="inline-flex w-full rounded-lg border p-0.5 bg-muted/50">
+                    <Button
+                      type="button"
+                      variant={admitHeaderStyle === 'light' ? 'default' : 'ghost'}
+                      size="sm"
+                      className="h-8 flex-1 text-xs"
+                      onClick={() => setAdmitHeaderStyle('light')}
+                    >
+                      Print-Friendly Light
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={admitHeaderStyle === 'dark' ? 'default' : 'ghost'}
+                      size="sm"
+                      className="h-8 flex-1 text-xs"
+                      onClick={() => setAdmitHeaderStyle('dark')}
+                    >
+                      Royal Navy &amp; Gold
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Optional Elements & Exam Start/End Dates */}
+              <div className="flex flex-wrap items-center gap-4 pt-2 border-t text-xs">
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showPhotoSealBox}
+                    onChange={(e) => setShowPhotoSealBox(e.target.checked)}
+                    className="rounded border-input"
+                  />
+                  <span>Show Photo / Seal Box</span>
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showCutGuides}
+                    onChange={(e) => setShowCutGuides(e.target.checked)}
+                    className="rounded border-input"
+                  />
+                  <span className="inline-flex items-center gap-1">
+                    <Scissors className="h-3.5 w-3.5 text-muted-foreground" />
+                    Show Cut Guides
+                  </span>
+                </label>
+                <div className="flex items-center gap-1.5 ml-auto flex-wrap">
+                  <span className="text-[11px] font-semibold text-muted-foreground">Exam Start:</span>
+                  <input
+                    type="text"
+                    value={customExamStart}
+                    onChange={(e) => setCustomExamStart(e.target.value)}
+                    placeholder={defaultExamStart}
+                    className="h-7 w-32 rounded border border-input bg-background px-2 text-xs"
+                  />
+                  <span className="text-[11px] font-semibold text-muted-foreground ml-1">Exam End:</span>
+                  <input
+                    type="text"
+                    value={customExamEnd}
+                    onChange={(e) => setCustomExamEnd(e.target.value)}
+                    placeholder={defaultExamEnd}
+                    className="h-7 w-32 rounded border border-input bg-background px-2 text-xs"
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {studentExamCards.length === 0 ? (
+            <Card className="no-print print:hidden">
+              <CardContent className="py-12 text-center text-sm text-muted-foreground">
+                No students match the selected admit card filter.
+              </CardContent>
+            </Card>
+          ) : (
+            admitCardPages.map((pageCards, pageIdx) => {
+              const isStandard = admitLayout === '4_standard';
+              return (
+                <section
+                  key={`admit-page-${pageIdx}`}
+                  className={
+                    pageIdx < admitCardPages.length - 1 ? 'print:break-after-page' : ''
+                  }
+                >
+                  <div
+                    className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-3 ${
+                      isStandard ? 'gap-3 print:gap-2' : 'gap-2.5 print:gap-1.5'
+                    }`}
+                  >
+                    {pageCards.map(({ student, room, benchSeat }) => {
+                      const isRoyal = admitHeaderStyle === 'dark';
+                      const barcodeSeed = `${student.rollNumber}-${student.symbolNumber ?? ''}`;
+                      const barPattern = Array.from({ length: 28 }, (_, idx) => {
+                        const code = barcodeSeed.charCodeAt(idx % barcodeSeed.length) || 65;
+                        return ((code + idx * 7) % 3) + 1;
+                      });
+
+                      return (
+                        <div
+                          key={student.id}
+                          className={`${
+                            showCutGuides
+                              ? 'p-1 border border-dashed border-neutral-400 rounded-xl'
+                              : ''
+                          } break-inside-avoid ${
+                            isStandard ? 'print:h-[91mm]' : 'print:h-[60mm]'
+                          }`}
+                        >
+                          <div className="relative bg-white text-slate-900 border-2 border-[#0a316e] rounded-xl overflow-hidden shadow-xs print:shadow-none h-full flex flex-col justify-between">
+                            {/* Top Curved Navy & Gold Header */}
+                            <div className="relative">
+                              <div
+                                className={`px-2.5 ${
+                                  isStandard ? 'pt-1.5 pb-2' : 'pt-1 pb-1.5'
+                                } flex items-center gap-2 ${
+                                  isRoyal
+                                    ? 'bg-[#0a316e] text-white'
+                                    : 'bg-slate-50 text-[#0a316e] border-b border-[#0a316e]/30'
+                                }`}
+                              >
+                                {/* Circular School Crest SVG */}
+                                <div
+                                  className={`shrink-0 rounded-full border-2 flex items-center justify-center bg-white ${
+                                    isStandard ? 'h-9 w-9' : 'h-7 w-7'
+                                  } ${isRoyal ? 'border-[#e5a922]' : 'border-[#0a316e]'}`}
+                                >
+                                  <svg
+                                    viewBox="0 0 40 40"
+                                    className={isStandard ? 'h-8 w-8' : 'h-6 w-6'}
+                                    aria-hidden="true"
+                                  >
+                                    <circle cx="20" cy="14" r="6" fill="#f59e0b" />
+                                    <path
+                                      d="M8 22c4-2 8-1 12 2 4-3 8-4 12-2v9c-4-2-8-1-12 2-4-3-8-4-12-2v-9z"
+                                      fill="#0a316e"
+                                    />
+                                    <path
+                                      d="M10 23.5c3.5-1.5 7-0.5 10 1.8 3-2.3 6.5-3.3 10-1.8v6.2c-3.5-1.5-7-0.5-10 1.8-3-2.3-6.5-3.3-10-1.8v-6.2z"
+                                      fill="#ffffff"
+                                    />
+                                  </svg>
+                                </div>
+
+                                {/* School Name & Motto */}
+                                <div className="min-w-0 flex-1 text-center">
+                                  <div
+                                    className={`text-[8px] italic tracking-wide flex items-center justify-center gap-1.5 ${
+                                      isRoyal ? 'text-amber-200' : 'text-amber-700'
+                                    }`}
+                                  >
+                                    <span className="h-px w-4 bg-current opacity-60" />
+                                    <span>Learn • Grow • Excel</span>
+                                    <span className="h-px w-4 bg-current opacity-60" />
+                                  </div>
+                                  <div
+                                    className={`${
+                                      isStandard ? 'text-xs' : 'text-[10px]'
+                                    } font-extrabold uppercase tracking-wide leading-tight break-words`}
+                                  >
+                                    {state.meta.institutionName || 'Examination Hall Management'}
+                                  </div>
+                                  <div
+                                    className={`${
+                                      isStandard ? 'text-[10px]' : 'text-[8.5px]'
+                                    } truncate ${
+                                      isRoyal ? 'text-blue-100' : 'text-slate-600'
+                                    }`}
+                                  >
+                                    {state.meta.examTitle || 'Quality Education • Bright Future'}
+                                  </div>
+                                </div>
+                              </div>
+                              {/* Gold Accent Ribbon */}
+                              <div className="h-1 w-full bg-gradient-to-r from-[#e5a922] via-[#f7c948] to-[#e5a922]" />
+                            </div>
+
+                            {/* Center "STUDENT ADMIT CARD" Pill */}
+                            <div
+                              className={`px-3 ${
+                                isStandard ? 'pt-1.5 pb-0.5' : 'pt-1 pb-0'
+                              } flex items-center gap-2`}
+                            >
+                              <div className="h-[1.5px] flex-1 bg-[#0a316e]/70" />
+                              <span
+                                className={`px-3 py-0.5 rounded-full font-extrabold uppercase tracking-wider ${
+                                  isStandard ? 'text-[9px]' : 'text-[8px]'
+                                } ${
+                                  isRoyal
+                                    ? 'bg-[#0a316e] text-white'
+                                    : 'border border-[#0a316e] bg-slate-100 text-[#0a316e]'
+                                }`}
+                              >
+                                Student Admit Card
+                              </span>
+                              <div className="h-[1.5px] flex-1 bg-[#0a316e]/70" />
+                            </div>
+
+                            {/* Card Body with Subtle Watermark */}
+                            <div
+                              className={`relative flex-1 px-3 ${
+                                isStandard ? 'py-1.5' : 'py-1'
+                              } flex flex-col justify-between gap-1`}
+                            >
+                              {/* Faint Center Watermark */}
+                              <svg
+                                viewBox="0 0 80 80"
+                                className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-24 w-24 opacity-[0.06]"
+                                aria-hidden="true"
+                              >
+                                <circle cx="40" cy="26" r="14" fill="#f59e0b" />
+                                <path
+                                  d="M12 42c9-4 18-2 28 5 10-7 19-9 28-5v20c-9-4-18-2-28 5-10-7-19-9-28-5V42z"
+                                  fill="#0a316e"
+                                />
+                              </svg>
+
+                              <div className="relative z-10 flex items-start justify-between gap-3">
+                                {/* Left Details Grid */}
+                                <div
+                                  className={`flex-1 min-w-0 grid grid-cols-[auto_auto_1fr] gap-x-1.5 ${
+                                    isStandard ? 'gap-y-1 text-[11px]' : 'gap-y-0.5 text-[9.5px]'
+                                  } items-baseline`}
+                                >
+                                  <span className="font-bold text-[#0a316e] whitespace-nowrap">Name</span>
+                                  <span className="font-bold text-[#0a316e]">:</span>
+                                  <span className="font-extrabold text-slate-900 break-words leading-tight">
+                                    {student.name}
+                                  </span>
+
+                                  <span className="font-bold text-[#0a316e]">Class</span>
+                                  <span className="font-bold text-[#0a316e]">:</span>
+                                  <span className="font-semibold text-slate-900">
+                                    {student.className}
+                                  </span>
+
+                                  <span className="font-bold text-[#0a316e]">Section</span>
+                                  <span className="font-bold text-[#0a316e]">:</span>
+                                  <span className="font-semibold text-slate-900">
+                                    {student.section || '—'}
+                                  </span>
+
+                                  <span className="font-bold text-[#0a316e]">Roll No.</span>
+                                  <span className="font-bold text-[#0a316e]">:</span>
+                                  <span className="font-mono font-extrabold text-slate-900">
+                                    {student.rollNumber}
+                                  </span>
+
+                                  <span className="font-bold text-[#0a316e]">Symbol No.</span>
+                                  <span className="font-bold text-[#0a316e]">:</span>
+                                  <span className="font-mono font-semibold text-slate-900">
+                                    {student.symbolNumber || '—'}
+                                  </span>
+
+                                  <span className="font-bold text-[#0a316e]">Exam Hall</span>
+                                  <span className="font-bold text-[#0a316e]">:</span>
+                                  <span className="font-extrabold text-[#0a316e]">
+                                    {room
+                                      ? `${room.block} • ${room.roomNumber} (${benchSeat})`
+                                      : 'Unassigned'}
+                                  </span>
+
+                                  <span className="font-bold text-[#0a316e]">Exam Start</span>
+                                  <span className="font-bold text-[#0a316e]">:</span>
+                                  <span className="font-semibold text-slate-900">
+                                    {effectiveExamStart}
+                                    {state.meta.shiftTime ? ` • ${state.meta.shiftTime}` : ''}
+                                  </span>
+
+                                  <span className="font-bold text-[#0a316e]">Exam End</span>
+                                  <span className="font-bold text-[#0a316e]">:</span>
+                                  <span className="font-semibold text-slate-900">
+                                    {effectiveExamEnd}
+                                  </span>
+
+                                  {state.meta.academicYear && (
+                                    <>
+                                      <span className="font-bold text-[#0a316e]">Academic Year</span>
+                                      <span className="font-bold text-[#0a316e]">:</span>
+                                      <span className="font-semibold text-slate-900">
+                                        {state.meta.academicYear}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+
+                                {/* Right Photo / Seal Box */}
+                                {showPhotoSealBox && (
+                                  <div
+                                    className={`shrink-0 border-2 border-[#0a316e] rounded-lg bg-sky-50/70 flex flex-col items-center justify-center text-center text-[7.5px] font-semibold uppercase text-[#0a316e]/70 p-1 ${
+                                      isStandard ? 'w-16 h-20' : 'w-12 h-15'
+                                    }`}
+                                  >
+                                    <span>Photo /</span>
+                                    <span>Seal</span>
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Optional Instructions in 4-per-page Standard Mode */}
+                              {isStandard && state.meta.subjectOrNotes && (
+                                <div className="relative z-10 rounded border border-[#0a316e]/25 bg-slate-50 px-2 py-1 text-[9px] text-slate-700">
+                                  <strong className="text-[#0a316e]">Note:</strong>{' '}
+                                  {state.meta.subjectOrNotes}
+                                </div>
+                              )}
+
+                              {/* Bottom Row: Barcode (Left) + Class Teacher & Principal Signatures (Right) */}
+                              <div className="relative z-10 flex items-end justify-between gap-2 pt-0.5">
+                                <div className="flex items-end gap-[1.5px] h-4 shrink-0" aria-hidden="true">
+                                  {barPattern.slice(0, 20).map((w, idx) => (
+                                    <span
+                                      key={idx}
+                                      className="bg-slate-900 inline-block h-full"
+                                      style={{ width: `${w}px` }}
+                                    />
+                                  ))}
+                                </div>
+
+                                <div className="flex items-end gap-3 shrink-0">
+                                  <div className="text-center">
+                                    <div
+                                      className={`border-t border-[#0a316e] pt-0.5 font-bold text-[#0a316e] ${
+                                        isStandard ? 'w-22 text-[9px]' : 'w-20 text-[8px]'
+                                      }`}
+                                    >
+                                      Class Teacher
+                                    </div>
+                                  </div>
+                                  <div className="text-center">
+                                    <div
+                                      className={`border-t border-[#0a316e] pt-0.5 font-bold text-[#0a316e] ${
+                                        isStandard ? 'w-20 text-[9px]' : 'w-16 text-[8px]'
+                                      }`}
+                                    >
+                                      Principal
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Bottom Curved Navy & Gold Footer */}
+                            <div>
+                              <div className="h-[3px] w-full bg-gradient-to-r from-[#e5a922] via-[#f7c948] to-[#e5a922]" />
+                              <div
+                                className={`px-3 py-1 text-center italic ${
+                                  isStandard ? 'text-[10px]' : 'text-[8.5px]'
+                                } ${
+                                  isRoyal
+                                    ? 'bg-[#0a316e] text-white'
+                                    : 'bg-slate-100 text-[#0a316e]'
+                                }`}
+                              >
+                                Education Today... A Better Tomorrow...
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </section>
               );
