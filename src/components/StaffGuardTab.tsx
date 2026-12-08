@@ -909,7 +909,11 @@ export function StaffGuardTab({
                 }}
               >
                 <SelectTrigger className="w-[220px] h-9 text-xs">
-                  <SelectValue placeholder="Select Exam Day" />
+                  <span className="flex flex-1 items-center text-left line-clamp-1">
+                    {currentDay
+                      ? `${currentDay.dateBS || convertAdToBs(normalizeAdDate(currentDay.dateAD)) || currentDay.dateAD} • ${currentDay.shift}${currentDay.subject ? ` (${currentDay.subject})` : ''}`
+                      : 'Select Exam Day'}
+                  </span>
                 </SelectTrigger>
                 <SelectContent>
                   {sortedDays.map((d) => (
@@ -1021,7 +1025,15 @@ export function StaffGuardTab({
                               }}
                             >
                               <SelectTrigger className="h-7 text-xs">
-                                <SelectValue placeholder="Unassigned" />
+                                <span
+                                  className={`flex flex-1 items-center text-left line-clamp-1 ${
+                                    pMember ? '' : 'text-muted-foreground'
+                                  }`}
+                                >
+                                  {pMember
+                                    ? `${pMember.name}${pMember.isActive ? '' : ' (Leave)'}`
+                                    : 'Unassigned'}
+                                </span>
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="__NONE__">— Unassigned —</SelectItem>
@@ -1041,7 +1053,9 @@ export function StaffGuardTab({
                                 }}
                               >
                                 <SelectTrigger className="h-7 text-xs text-muted-foreground">
-                                  <SelectValue placeholder="Asst: Unassigned" />
+                                  <span className="flex flex-1 items-center text-left line-clamp-1">
+                                    {aMember ? `Asst: ${aMember.name}` : 'Asst: Unassigned'}
+                                  </span>
                                 </SelectTrigger>
                                 <SelectContent>
                                   <SelectItem value="__NONE__">— No Assistant —</SelectItem>

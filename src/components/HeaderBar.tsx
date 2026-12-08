@@ -260,7 +260,8 @@ export function HeaderBar({
               <DialogHeader>
                 <DialogTitle>Workspace Data Options</DialogTitle>
                 <DialogDescription>
-                  Load the built-in 60-student sample dataset across Block A &amp; Block B, or clear all data to start fresh.
+                  Load the built-in sample dataset across Block A &amp; Block B, or clear all
+                  workspace data to start fresh.
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter className="gap-2 sm:gap-0">
@@ -279,7 +280,7 @@ export function HeaderBar({
                   onClick={() => {
                     onLoadSample();
                     setResetOpen(false);
-                    toast.success('Sample data loaded (5 rooms, 60 students).');
+                    toast.success('Sample data loaded (4 rooms, 30 students).');
                   }}
                 >
                   Load Sample Data

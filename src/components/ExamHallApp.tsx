@@ -603,7 +603,16 @@ export default function ExamHallApp({ guestMode = false }: { guestMode?: boolean
 
   const handleClearAll = () => {
     if (guardArchivedEdit()) return;
-    setState(createEmptyExamState(new Date().toISOString().slice(0, 10)));
+    const empty = createEmptyExamState(new Date().toISOString().slice(0, 10));
+    // Keep the institution/exam identity; only workspace data is cleared.
+    empty.meta = { ...state.meta };
+    setState(empty);
+    if (supabaseEnabled && school && activeExam) {
+      runCloudSave(async () => {
+        const supabase = createClient();
+        await migrateLocalDataToSupabase(supabase, school.id, activeExam.id, empty);
+      });
+    }
   };
 
   const handleSaveStaff = (staff: StaffMember[]) => {

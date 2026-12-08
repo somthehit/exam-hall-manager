@@ -48,6 +48,14 @@ export function AuthPanel({ mode }: AuthPanelProps) {
     return next && next.startsWith('/') && !next.startsWith('//') ? next : '/app';
   });
 
+  const resetForm = () => {
+    setFullName('');
+    setEmail('');
+    setPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
+  };
+
   const configured = isSupabaseConfigured();
   const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
 
@@ -73,6 +81,12 @@ export function AuthPanel({ mode }: AuthPanelProps) {
         CALLBACK_ERRORS[code] ??
           params.get('error_description') ??
           'Authentication failed. Please try again.'
+      );
+    }
+
+    if (params.get('registered') === '1') {
+      setInfoMsg(
+        'Account created! Check your email inbox to confirm your address, then sign in below.'
       );
     }
 
@@ -120,12 +134,19 @@ export function AuthPanel({ mode }: AuthPanelProps) {
         }
 
         if (data.session) {
+          resetForm();
           router.push('/onboarding');
           router.refresh();
         } else {
-          setInfoMsg(
-            'Account created! Check your email inbox to confirm your address, then sign in to add your school info.'
-          );
+          // Registration succeeded but the account needs email confirmation.
+          // Clear the form and send the user to the login form.
+          resetForm();
+          const loginUrl =
+            nextPath !== '/app'
+              ? `/login?registered=1&next=${encodeURIComponent(nextPath)}`
+              : '/login?registered=1';
+          router.push(loginUrl);
+          router.refresh();
         }
         return;
       }
