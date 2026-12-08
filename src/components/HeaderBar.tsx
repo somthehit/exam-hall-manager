@@ -3,9 +3,15 @@
 import React, { useRef } from 'react';
 import Link from 'next/link';
 import {
+  Archive,
+  ArchiveRestore,
+  Check,
   Download,
   FileSpreadsheet,
   GraduationCap,
+  Loader2,
+  LogOut,
+  Plus,
   RotateCcw,
   Upload,
 } from 'lucide-react';
@@ -19,7 +25,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from '@/components/ui/select';
 import { ExamState } from '@/types/exam';
+import { ExamSummary } from '@/lib/examRepository';
 import { getUniqueBlocks } from '@/lib/seatingEngine';
 import {
   downloadBlankExcelTemplate,
@@ -34,6 +47,15 @@ interface HeaderBarProps {
   onImport: (result: ExcelImportResult) => void;
   onLoadSample: () => void;
   onClearAll: () => void;
+  userEmail?: string | null;
+  userName?: string | null;
+  saveStatus?: 'idle' | 'saving' | 'saved' | 'error';
+  exams?: ExamSummary[];
+  activeExam?: ExamSummary | null;
+  onSelectExam?: (examId: string) => void;
+  onOpenNewExam?: () => void;
+  onToggleArchiveExam?: () => void;
+  onSignOut?: () => void;
 }
 
 export function HeaderBar({
@@ -41,6 +63,15 @@ export function HeaderBar({
   onImport,
   onLoadSample,
   onClearAll,
+  userEmail,
+  userName,
+  saveStatus = 'idle',
+  exams = [],
+  activeExam,
+  onSelectExam,
+  onOpenNewExam,
+  onToggleArchiveExam,
+  onSignOut,
 }: HeaderBarProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [resetOpen, setResetOpen] = React.useState(false);
@@ -89,7 +120,75 @@ export function HeaderBar({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0">
+        <div className="flex items-center gap-2 flex-wrap justify-end">
+          {saveStatus === 'saving' && (
+            <Badge variant="outline" className="text-[11px] gap-1 text-amber-700 border-amber-300 bg-amber-50">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              Saving...
+            </Badge>
+          )}
+          {saveStatus === 'saved' && (
+            <Badge variant="outline" className="text-[11px] gap-1 text-emerald-700 border-emerald-300 bg-emerald-50">
+              <Check className="h-3 w-3" />
+              Saved
+            </Badge>
+          )}
+
+          {exams.length > 0 && activeExam && onSelectExam && (
+            <Select
+              value={activeExam.id}
+              onValueChange={(v) => {
+                if (v) onSelectExam(v);
+              }}
+            >
+              <SelectTrigger className="h-8 w-[210px] text-xs bg-white">
+                <span className="truncate">
+                  {activeExam.exam_name} ({activeExam.status})
+                </span>
+              </SelectTrigger>
+              <SelectContent>
+                {exams.map((ex) => (
+                  <SelectItem key={ex.id} value={ex.id}>
+                    {ex.exam_name} {ex.academic_year ? `• ${ex.academic_year}` : ''} (
+                    {ex.status.charAt(0).toUpperCase() + ex.status.slice(1)})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+
+          {onOpenNewExam && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 text-xs border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+              onClick={onOpenNewExam}
+            >
+              <Plus className="h-3.5 w-3.5 mr-1" />
+              New Exam
+            </Button>
+          )}
+
+          {activeExam && onToggleArchiveExam && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              onClick={onToggleArchiveExam}
+              title={
+                activeExam.status === 'archived'
+                  ? 'Restore Exam to Active'
+                  : 'Archive Completed Exam'
+              }
+            >
+              {activeExam.status === 'archived' ? (
+                <ArchiveRestore className="h-4 w-4 text-emerald-600" />
+              ) : (
+                <Archive className="h-4 w-4 text-slate-600" />
+              )}
+            </Button>
+          )}
+
           <input
             ref={fileInputRef}
             type="file"
@@ -138,6 +237,24 @@ export function HeaderBar({
           >
             <RotateCcw className="h-4 w-4" />
           </Button>
+          {userEmail && onSignOut && (
+            <div className="flex items-center gap-1.5 pl-1 border-l border-slate-200">
+              <span className="hidden xl:inline text-[11px] text-slate-600 max-w-[160px] truncate">
+                {userName || userEmail}
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 px-2 text-xs text-slate-700 hover:text-destructive"
+                onClick={onSignOut}
+                title={`Sign out (${userEmail})`}
+              >
+                <LogOut className="h-3.5 w-3.5 mr-1" />
+                Sign Out
+              </Button>
+            </div>
+          )}
+
           <Dialog open={resetOpen} onOpenChange={setResetOpen}>
             <DialogContent>
               <DialogHeader>

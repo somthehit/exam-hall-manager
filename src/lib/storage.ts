@@ -170,13 +170,13 @@ export function createDefaultExamState(): ExamState {
   };
 }
 
-export function createEmptyExamState(): ExamState {
+export function createEmptyExamState(examDateAD = ''): ExamState {
   return {
     meta: {
       institutionName: '',
       examTitle: '',
       academicYear: '',
-      examDateAD: new Date().toISOString().slice(0, 10),
+      examDateAD,
       examDateBS: '',
       shiftTime: '',
       subjectOrNotes: '',

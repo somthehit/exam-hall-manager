@@ -8,6 +8,7 @@ import {
   FileSpreadsheet,
   GraduationCap,
   LayoutGrid,
+  LogIn,
   Printer,
   ShieldCheck,
   Sparkles,
@@ -120,13 +121,13 @@ export default function LandingPage() {
             >
               कसरी काम गर्छ
             </a>
-            <Link href="/app">
+            <Link href="/login">
               <Button
                 size="sm"
-                className="bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-sm cursor-pointer"
+                className="gap-1.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-sm cursor-pointer"
               >
-                निःशुल्क सुरु गर्नुहोस्
-                <ArrowRight className="h-4 w-4 ml-1.5" />
+                <LogIn className="h-4 w-4" />
+                लगइन
               </Button>
             </Link>
           </div>
@@ -143,7 +144,7 @@ export default function LandingPage() {
           <div className="lg:col-span-7 space-y-6">
             <Badge className="bg-gradient-to-r from-indigo-600 to-violet-600 text-white border-0 px-3 py-1 text-xs font-medium shadow-xs">
               <Zap className="h-3.5 w-3.5 mr-1.5" />
-              १००% निःशुल्क • लगइन आवश्यक छैन • A4 प्रिन्ट र Excel तयार
+              १००% निःशुल्क • अतिथि रूपमा पनि प्रयोग • A4 प्रिन्ट र Excel तयार
             </Badge>
 
             <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.18] text-slate-900">
@@ -157,16 +158,17 @@ export default function LandingPage() {
             <p className="text-base sm:text-lg text-slate-600 max-w-2xl leading-relaxed">
               नेपाली विद्यालय र कलेजहरूका लागि निर्मित। विद्यार्थी सूची अपलोड गर्नुहोस्,
               जुनसुकै ब्लकमा चिटिङ-रहित सिट मिलाउनुहोस्, नदोहोरिने निरीक्षक (गार्ड) ड्युटी
-              तोक्नुहोस् र सिधै A4 स्लिप प्रिन्ट गर्नुहोस् — बिना कुनै लगइन वा खाता।
+              तोक्नुहोस् र सिधै A4 स्लिप प्रिन्ट गर्नुहोस् — बिना लगइन अतिथि रूपमा सुरु
+              गर्नुहोस्, वा खाता खोलेर क्लाउडमा सुरक्षित राख्नुहोस्।
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Link href="/app">
+              <Link href="/guest">
                 <Button
                   size="lg"
                   className="h-12 px-7 text-base font-semibold bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white shadow-lg shadow-indigo-500/25 cursor-pointer"
                 >
-                  निःशुल्क सुरु गर्नुहोस्
+                  अतिथि रूपमा सुरु गर्नुहोस्
                   <ArrowRight className="h-5 w-5 ml-2" />
                 </Button>
               </Link>
@@ -180,7 +182,7 @@ export default function LandingPage() {
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs sm:text-sm text-slate-600">
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                लगइन / पासवर्ड नचाहिने
+                लगइन बिना अतिथि मोड
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
@@ -337,16 +339,25 @@ export default function LandingPage() {
             अर्को परीक्षाको सिट मिलाउन तयार हुनुहुन्छ?
           </h2>
           <p className="text-sm sm:text-base text-white/90 max-w-xl mx-auto">
-            अहिले नै पूरा प्रणाली खोल्नुहोस् — लगइन छैन, पासवर्ड छैन, सफ्टवेयर इन्स्टल गर्नु पर्दैन। सिधै मिलाउनुहोस्, प्रिन्ट गर्नुहोस् र काम सक्नुहोस्।
+            अहिले नै अतिथि रूपमा सुरु गर्नुहोस् — लगइन वा खाता चाहिँदैन। काम सकिएपछि ब्राउजर बन्द गर्नुहोस्; केही पनि डेटाबेसमा सेभ हुँदैन। चाहनुभएमा खाता खोलेर क्लाउडमा सुरक्षित राख्न सक्नुहुन्छ।
           </p>
-          <div>
-            <Link href="/app">
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <Link href="/guest">
               <Button
                 size="lg"
                 className="h-12 px-8 text-base font-bold bg-white text-indigo-700 hover:bg-slate-100 shadow-md cursor-pointer"
               >
-                निःशुल्क सुरु गर्नुहोस्
+                अतिथि रूपमा सुरु गर्नुहोस्
                 <ArrowRight className="h-5 w-5 ml-2" />
+              </Button>
+            </Link>
+            <Link href="/login">
+              <Button
+                size="lg"
+                variant="outline"
+                className="h-12 px-6 text-base bg-white/10 text-white border-white/40 hover:bg-white/20 hover:text-white"
+              >
+                लगइन
               </Button>
             </Link>
           </div>
@@ -354,7 +365,7 @@ export default function LandingPage() {
       </section>
 
       <footer className="border-t py-6 text-center text-xs text-muted-foreground bg-white/60">
-        परीक्षा हल तथा अटो सिट व्यवस्थापन प्रणाली • १००% तपाईंको ब्राउजरमै चल्ने
+        परीक्षा हल तथा अटो सिट व्यवस्थापन प्रणाली • अतिथि मोड वा निजी खाता
       </footer>
     </div>
   );
