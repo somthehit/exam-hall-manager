@@ -15,6 +15,7 @@
     "@types/three": "^0.187.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "firebase": "^13.4.0",
     "lucide-react": "^1.87.0",
     "nepali-date-convertor": "^1.0.0",
     "next": "16.5.0",

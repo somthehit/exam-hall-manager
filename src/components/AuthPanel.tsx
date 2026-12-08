@@ -16,7 +16,13 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
-import { createClient, isOAuthProviderEnabled, isSupabaseConfigured } from '@/lib/supabase/client';
+import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import {
+  getFirebaseAuth,
+  getGoogleProvider,
+  isFirebaseConfigured,
+} from '@/lib/firebase/client';
 
 export type AuthMode = 'signin' | 'signup';
 
@@ -57,18 +63,7 @@ export function AuthPanel({ mode }: AuthPanelProps) {
   };
 
   const configured = isSupabaseConfigured();
-  const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    if (!configured) return;
-    let cancelled = false;
-    isOAuthProviderEnabled('google').then((enabled) => {
-      if (!cancelled) setGoogleEnabled(enabled);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [configured]);
+  const firebaseConfigured = isFirebaseConfigured();
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -177,32 +172,45 @@ export function AuthPanel({ mode }: AuthPanelProps) {
       return;
     }
 
-    if (googleEnabled === false) {
-      setErrorMsg(
-        'Google sign-in is not enabled for this Supabase project yet. Enable the Google provider under Authentication → Providers in Supabase (see README).'
-      );
+    if (!firebaseConfigured) {
+      setErrorMsg('Firebase environment variables are not configured in .env.local.');
       return;
     }
 
     setLoading('google');
     try {
+      const auth = getFirebaseAuth();
+      const result = await signInWithPopup(auth, getGoogleProvider());
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      const googleIdToken = credential?.idToken;
+
+      if (!googleIdToken) {
+        setErrorMsg(
+          'Google sign-in succeeded in Firebase, but no Google ID token was returned.'
+        );
+        return;
+      }
+
       const supabase = createClient();
-      const { error } = await supabase.auth.signInWithOAuth({
+      const { error } = await supabase.auth.signInWithIdToken({
         provider: 'google',
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
-          queryParams: { prompt: 'select_account' },
-        },
+        token: googleIdToken,
       });
+
       if (error) {
         setErrorMsg(
-          `${error.message} — make sure the Google provider is enabled in Supabase Authentication settings.`
+          error.message.toLowerCase().includes('audience')
+            ? `${error.message} — Add your Firebase Google Web Client ID to Supabase Auth → Providers → Google → Authorized Client IDs.`
+            : error.message
         );
-        setLoading(null);
+        return;
       }
-      // On success the browser is redirected to Google, so keep the button busy.
+
+      router.push(isSignUp ? '/onboarding' : nextPath);
+      router.refresh();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Google sign-in failed.');
+      setErrorMsg(formatFirebaseGoogleError(err));
+    } finally {
       setLoading(null);
     }
   };
@@ -304,13 +312,6 @@ export function AuthPanel({ mode }: AuthPanelProps) {
               )}
               {isSignUp ? 'Sign up with Google' : 'Continue with Google'}
             </Button>
-
-            {googleEnabled === false && (
-              <p className="-mt-2 text-[11px] text-amber-700">
-                Google sign-in isn’t enabled for this project yet — see the README setup
-                steps.
-              </p>
-            )}
 
             <div className="relative">
               <div className="absolute inset-0 flex items-center">
@@ -449,6 +450,23 @@ export function AuthPanel({ mode }: AuthPanelProps) {
       </div>
     </div>
   );
+}
+
+function formatFirebaseGoogleError(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: string }).code)
+      : '';
+  switch (code) {
+    case 'auth/popup-closed-by-user':
+      return 'Google sign-in popup was closed before completing.';
+    case 'auth/operation-not-allowed':
+      return 'Google sign-in is not enabled in Firebase Authentication yet.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not authorized in Firebase Authentication → Settings → Authorized domains.';
+    default:
+      return err instanceof Error ? err.message : 'Google sign-in failed.';
+  }
 }
 
 function GoogleIcon({ className }: { className?: string }) {
