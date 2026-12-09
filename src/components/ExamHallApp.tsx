@@ -904,6 +904,14 @@ export default function ExamHallApp({ guestMode = false }: { guestMode?: boolean
                 <StudentsTab
                   students={state.students}
                   onSaveStudents={handleSaveStudents}
+                  excludedClasses={state.rules.excludedClasses}
+                  onUpdateExcludedClasses={(excludedClasses) =>
+                    handleUpdateRules((prev) => ({ ...prev, excludedClasses }))
+                  }
+                  totalHallCapacity={state.rooms
+                    .filter((r) => r.isActive)
+                    .reduce((sum, r) => sum + r.benches * r.seatsPerBench, 0)}
+                  onAutoArrangeSelected={() => handleRunAutoArrange(state.rules)}
                 />
               </TabsContent>
 

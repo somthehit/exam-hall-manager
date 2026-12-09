@@ -5,16 +5,20 @@ import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
+  CheckCircle2,
   ClipboardPaste,
   Download,
   Edit2,
+  LayoutGrid,
   Plus,
   RotateCcw,
   Search,
+  Sparkles,
   Trash2,
   Upload,
   UserPlus,
   Users,
+  XCircle,
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -57,12 +61,24 @@ import { toast } from 'sonner';
 interface StudentsTabProps {
   students: Student[];
   onSaveStudents: (students: Student[]) => void;
+  excludedClasses?: string[];
+  onUpdateExcludedClasses?: (excludedClasses: string[]) => void;
+  totalHallCapacity?: number;
+  onAutoArrangeSelected?: () => void;
 }
 
-export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
+export function StudentsTab({
+  students,
+  onSaveStudents,
+  excludedClasses = [],
+  onUpdateExcludedClasses,
+  totalHallCapacity = 0,
+  onAutoArrangeSelected,
+}: StudentsTabProps) {
   const [search, setSearch] = useState('');
   const [classFilter, setClassFilter] = useState('ALL');
   const [sectionFilter, setSectionFilter] = useState('ALL');
+  const [hallStatusFilter, setHallStatusFilter] = useState<'ALL' | 'INCLUDED' | 'SKIPPED'>('ALL');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
 
   // Single add form
@@ -94,6 +110,40 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
       a.localeCompare(b, undefined, { numeric: true })
     );
   }, [students]);
+
+  const excludedSet = useMemo(
+    () => new Set(excludedClasses.map((c) => c.trim().toLowerCase()).filter(Boolean)),
+    [excludedClasses]
+  );
+
+  const classCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of students) {
+      counts.set(s.className, (counts.get(s.className) ?? 0) + 1);
+    }
+    return counts;
+  }, [students]);
+
+  const includedClassCount = useMemo(
+    () => allClasses.filter((cls) => !excludedSet.has(cls.trim().toLowerCase())).length,
+    [allClasses, excludedSet]
+  );
+
+  const includedStudentCount = useMemo(
+    () => students.filter((s) => !excludedSet.has(s.className.trim().toLowerCase())).length,
+    [students, excludedSet]
+  );
+
+  const toggleClassForHall = (cls: string) => {
+    if (!onUpdateExcludedClasses) return;
+    const key = cls.trim().toLowerCase();
+    const isExcluded = excludedSet.has(key);
+    onUpdateExcludedClasses(
+      isExcluded
+        ? excludedClasses.filter((c) => c.trim().toLowerCase() !== key)
+        : [...excludedClasses, cls]
+    );
+  };
 
   const availableSections = useMemo(() => {
     const scoped =
@@ -146,6 +196,9 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
       if (sectionFilter !== 'ALL' && (s.section ?? '').trim() !== sectionFilter) {
         return false;
       }
+      const isExcluded = excludedSet.has(s.className.trim().toLowerCase());
+      if (hallStatusFilter === 'INCLUDED' && isExcluded) return false;
+      if (hallStatusFilter === 'SKIPPED' && !isExcluded) return false;
       if (!q) return true;
       return (
         s.rollNumber.toLowerCase().includes(q) ||
@@ -163,15 +216,19 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
       });
       return sortOrder === 'asc' ? cmp : -cmp;
     });
-  }, [students, search, classFilter, sectionFilter, sortOrder]);
+  }, [students, search, classFilter, sectionFilter, hallStatusFilter, excludedSet, sortOrder]);
 
   const hasActiveFilters =
-    search.trim().length > 0 || classFilter !== 'ALL' || sectionFilter !== 'ALL';
+    search.trim().length > 0 ||
+    classFilter !== 'ALL' ||
+    sectionFilter !== 'ALL' ||
+    hallStatusFilter !== 'ALL';
 
   const handleResetFilters = () => {
     setSearch('');
     setClassFilter('ALL');
     setSectionFilter('ALL');
+    setHallStatusFilter('ALL');
   };
 
   const handleSingleAdd = (e: React.FormEvent) => {
@@ -399,6 +456,120 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
         </CardContent>
       </Card>
 
+      {/* Class Selection for Seat & Hall Management */}
+      {students.length > 0 && onUpdateExcludedClasses && (
+        <Card className="border-indigo-200/80 bg-gradient-to-br from-indigo-50/50 via-white to-sky-50/40">
+          <CardHeader className="pb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <LayoutGrid className="h-4 w-4 text-indigo-600" />
+                Classes Managed for Seat &amp; Hall
+              </CardTitle>
+              <CardDescription>
+                Select which classes should be seated in exam halls. Unselected classes stay in
+                your roster and are skipped during Auto-Arrange.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs"
+                onClick={() => onUpdateExcludedClasses([])}
+                disabled={excludedClasses.length === 0}
+              >
+                Include All
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs"
+                onClick={() => onUpdateExcludedClasses(allClasses)}
+                disabled={includedClassCount === 0}
+              >
+                Exclude All
+              </Button>
+              {onAutoArrangeSelected && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-8 text-xs bg-indigo-600 hover:bg-indigo-700 text-white"
+                  onClick={onAutoArrangeSelected}
+                  disabled={includedStudentCount === 0}
+                >
+                  <Sparkles className="h-3.5 w-3.5 mr-1.5" />
+                  Auto-Arrange Selected ({includedStudentCount})
+                </Button>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex flex-wrap gap-2">
+              {allClasses.map((cls) => {
+                const count = classCounts.get(cls) ?? 0;
+                const isExcluded = excludedSet.has(cls.trim().toLowerCase());
+                return (
+                  <button
+                    key={cls}
+                    type="button"
+                    onClick={() => toggleClassForHall(cls)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-all ${
+                      isExcluded
+                        ? 'border-dashed border-slate-300 bg-slate-100/80 text-slate-500 hover:bg-slate-200/70'
+                        : 'border-indigo-300 bg-indigo-50 text-indigo-900 shadow-xs hover:bg-indigo-100'
+                    }`}
+                    title={
+                      isExcluded
+                        ? `Click to include ${cls} in seat & hall management`
+                        : `Click to exclude ${cls} from seat & hall management`
+                    }
+                  >
+                    {isExcluded ? (
+                      <XCircle className="h-3.5 w-3.5 text-slate-400" />
+                    ) : (
+                      <CheckCircle2 className="h-3.5 w-3.5 text-indigo-600" />
+                    )}
+                    <span className={isExcluded ? 'line-through' : ''}>{cls}</span>
+                    <span className="rounded-full bg-white/90 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <span>
+                Selected for seating:{' '}
+                <strong className="text-foreground">
+                  {includedStudentCount} / {students.length} students
+                </strong>{' '}
+                across{' '}
+                <strong className="text-foreground">
+                  {includedClassCount} / {allClasses.length} classes
+                </strong>
+              </span>
+              {totalHallCapacity > 0 && (
+                <Badge
+                  variant="outline"
+                  className={
+                    includedStudentCount <= totalHallCapacity
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                      : 'border-amber-300 bg-amber-50 text-amber-800'
+                  }
+                >
+                  {includedStudentCount <= totalHallCapacity
+                    ? `Fits in halls (${includedStudentCount} / ${totalHallCapacity} seats)`
+                    : `Over capacity by ${includedStudentCount - totalHallCapacity} seats (${totalHallCapacity} available)`}
+                </Badge>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Roster Table */}
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -579,6 +750,26 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
               </SelectContent>
             </Select>
 
+            {onUpdateExcludedClasses && (
+              <Select
+                value={hallStatusFilter}
+                onValueChange={(v) => {
+                  if (v === 'ALL' || v === 'INCLUDED' || v === 'SKIPPED') {
+                    setHallStatusFilter(v);
+                  }
+                }}
+              >
+                <SelectTrigger className="w-full sm:w-[155px]">
+                  <SelectValue placeholder="Hall status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All Hall Status</SelectItem>
+                  <SelectItem value="INCLUDED">Included in Hall</SelectItem>
+                  <SelectItem value="SKIPPED">Skipped for Hall</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
+
             <Button
               type="button"
               variant="outline"
@@ -651,15 +842,20 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
                     <TableHead>Student Name</TableHead>
                     <TableHead>Class / Grade</TableHead>
                     <TableHead>Section</TableHead>
+                    {onUpdateExcludedClasses && <TableHead>Seat &amp; Hall</TableHead>}
                     <TableHead className="text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filteredAndSortedStudents.map((stu, idx) => {
                     const isDup = duplicateRolls.has(stu.rollNumber.trim().toLowerCase());
+                    const isExcluded = excludedSet.has(stu.className.trim().toLowerCase());
                     const clsColor = getClassColor(stu.className, allClasses);
                     return (
-                      <TableRow key={stu.id} className={isDup ? 'bg-red-50/70' : ''}>
+                      <TableRow
+                        key={stu.id}
+                        className={`${isDup ? 'bg-red-50/70' : ''} ${isExcluded ? 'opacity-65' : ''}`}
+                      >
                         <TableCell className="text-xs text-muted-foreground">{idx + 1}</TableCell>
                         <TableCell className="font-mono font-semibold text-xs sm:text-sm">
                           {stu.rollNumber}
@@ -681,6 +877,25 @@ export function StudentsTab({ students, onSaveStudents }: StudentsTabProps) {
                         <TableCell className="text-muted-foreground">
                           {stu.section || '—'}
                         </TableCell>
+                        {onUpdateExcludedClasses && (
+                          <TableCell>
+                            {isExcluded ? (
+                              <Badge
+                                variant="outline"
+                                className="border-slate-300 bg-slate-100 text-slate-600 text-[11px]"
+                              >
+                                Skipped
+                              </Badge>
+                            ) : (
+                              <Badge
+                                variant="outline"
+                                className="border-emerald-300 bg-emerald-50 text-emerald-700 text-[11px]"
+                              >
+                                Included
+                              </Badge>
+                            )}
+                          </TableCell>
+                        )}
                         <TableCell className="text-right">
                           <div className="inline-flex items-center gap-1">
                             <Button
